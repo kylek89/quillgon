@@ -126,7 +126,7 @@ try {
 
   console.log('C. An interview');
   await nav('Sessions').click();
-  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.locator('.gw-turn').first().waitFor();
   await page
     .getByLabel('Your answer')
