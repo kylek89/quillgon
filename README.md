@@ -146,6 +146,12 @@ A command palette for every scene, character and thread, focus mode, and **keybo
 
 ## 🚀 Quick start
 
+### Run the fork with Docker
+
+From the checkout, run `docker compose up --build -d studio` and open [the writing desk](http://127.0.0.1:4317). Books and recent projects persist in the `quillgon_books` volume across container updates. To stop the desk, run `docker compose down`.
+
+Build the test environment with `docker compose build test`. Run `docker compose run --rm test pnpm test` for the offline suite or `docker compose run --rm test pnpm e2e` for the Chromium authoring workflow. Each test container gets its own temporary book storage.
+
 You need **Node.js 22 or newer**, **pnpm 10**, and **Git**.
 
 ```bash

@@ -20,7 +20,7 @@ import { chromium } from 'playwright-core';
 import { chromePath } from './browser.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'ne-life-'));
+process.env.QUILLGON_BOOK_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'ne-life-'));
 process.env.QUILLGON_OFFLINE = '1';
 process.env.QUILLGON_OFFLINE_TRANSCRIPT = 'Um, the machines were so loud you could not hear yourself think.';
 const shots = process.argv[2];
@@ -34,7 +34,7 @@ const errors: string[] = [];
 page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
 const step = (s: string) => console.log(`  ✓ ${s}`);
 const shot = async (name: string) => shots && (await page.screenshot({ path: path.join(shots, `${name}.png`) }));
-const bookDir = path.join(process.env.HOME, 'Books', 'Harehills');
+const bookDir = path.join(process.env.QUILLGON_BOOK_HOME, 'Books', 'Harehills');
 
 try {
   console.log('A. A new life story');

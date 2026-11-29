@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import YAML from 'yaml';
@@ -83,7 +84,7 @@ export async function runEval(opts: RunOptions): Promise<{ dir: string; run: Eva
   const set = loadPremises(opts.premises);
   let premises = set.premises.filter((p) => !opts.only?.length || opts.only.includes(p.id));
   if (opts.limit) premises = premises.slice(0, opts.limit);
-  const id = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const id = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`;
   const dir = path.resolve(opts.out, id);
   fs.mkdirSync(path.join(dir, 'books'), { recursive: true });
   const say = opts.progress ?? (() => undefined);

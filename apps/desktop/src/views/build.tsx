@@ -418,12 +418,17 @@ function CardsStep({ state, reload, job }: { state: PipelineState | null; reload
     }
   };
   const pick = async (i: number) => {
-    await post('/pipeline/pick-cards', { chapter: sel, index: i });
-    await refresh();
-    reload();
-    const next = chapters.find((c) => c.id !== sel && !c.scenes.length);
-    if (next) setSel(next.id);
-    else (toast({ kind: 'success', message: 'Every chapter has scene cards' }), go('build', 'prose'));
+    setBusy(true);
+    try {
+      await post('/pipeline/pick-cards', { chapter: sel, index: i });
+      await refresh();
+      reload();
+      const next = chapters.find((c) => c.id !== sel && !c.scenes.length);
+      if (next) setSel(next.id);
+      else (toast({ kind: 'success', message: 'Every chapter has scene cards' }), go('build', 'prose'));
+    } finally {
+      setBusy(false);
+    }
   };
   const defaults = async () => {
     setBusy(true);
@@ -440,7 +445,7 @@ function CardsStep({ state, reload, job }: { state: PipelineState | null; reload
       <div className="card tight" style={{ position: 'sticky', top: 0 }}>
         <div className="list">
           {chapters.map((c) => (
-            <button key={c.id} className="list-item" onClick={() => setSel(c.id)} style={sel === c.id ? { background: 'var(--accent-subtle)' } : undefined}>
+            <button key={c.id} className="list-item" disabled={busy} onClick={() => setSel(c.id)} style={sel === c.id ? { background: 'var(--accent-subtle)' } : undefined}>
               {c.scenes.length ? <Check size={14} style={{ color: 'var(--success)' }} /> : <BookText size={14} className="faint" />}
               <span className="grow">
                 <div className="primary-text">{c.title || c.id}</div>
@@ -519,7 +524,7 @@ function CardsStep({ state, reload, job }: { state: PipelineState | null; reload
                     ))}
                   </div>
                 )}
-                <Button className="pick" variant="primary" icon={<Check />} onClick={() => pick(i)}>
+                <Button className="pick" variant="primary" disabled={busy} icon={<Check />} onClick={() => pick(i)}>
                   Pick this one
                 </Button>
               </article>

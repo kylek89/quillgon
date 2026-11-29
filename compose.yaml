@@ -1,0 +1,28 @@
+name: quillgon
+services:
+  studio:
+    build:
+      context: .
+      target: studio
+    init: true
+    ports:
+      - "127.0.0.1:4317:4317"
+    volumes:
+      - books:/home/node
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4317/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+  test:
+    profiles: [test]
+    build:
+      context: .
+      target: test
+    init: true
+    shm_size: 512mb
+volumes:
+  books:

@@ -15,7 +15,7 @@ import { chromium } from 'playwright-core';
 import { chromePath } from './browser.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'ne-e2e-'));
+process.env.QUILLGON_BOOK_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'ne-e2e-'));
 process.env.QUILLGON_OFFLINE = '1';
 const { NovelServer } = await import('@quillgon/server');
 const server = new NovelServer({ staticDir: path.resolve(here, '..', 'apps', 'desktop', 'dist') });
@@ -145,7 +145,22 @@ try {
 
   await page.getByRole('button', { name: 'Propose two beat sequences' }).click();
   await until(async () => (await page.locator('article.alt').count()) === 2, 'two beat sequences');
+  let releasePick!: () => void;
+  const holdPick = new Promise<void>((resolve) => { releasePick = resolve; });
+  await page.route('**/api/pipeline/pick-cards', async (route) => {
+    await holdPick;
+    await route.continue();
+  }, { times: 1 });
+  const pendingPick = page.waitForRequest('**/api/pipeline/pick-cards');
   await page.locator('article.alt').nth(0).getByRole('button', { name: 'Pick this one' }).click();
+  await pendingPick;
+  try {
+    if (!(await page.getByRole('button', { name: 'Use defaults for the rest' }).isDisabled())) {
+      throw new Error('Defaults are available while the selected chapter is still saving');
+    }
+  } finally {
+    releasePick();
+  }
   await page.getByRole('button', { name: 'Use defaults for the rest' }).click();
   await page.getByRole('heading', { name: 'Write the scenes' }).waitFor();
   step('cards: picked one chapter, defaulted the rest');
@@ -160,7 +175,7 @@ try {
   if (proj.book.stage !== 'complete') throw new Error(`stage is ${proj.book.stage}`);
   if (proj.totals.bySync.in_sync !== proj.totals.scenes) throw new Error('not every scene is in sync');
   step(`prose written (${proj.totals.scenes} scenes, all in sync) and the reader report rendered`);
-  await page.screenshot({ path: path.resolve(here, '..', 'docs', 'screenshots', 'e2e-final.png') });
+  await page.screenshot({ path: path.join(process.env.QUILLGON_BOOK_HOME, 'e2e-final.png') });
 } catch (e) {
   await page.screenshot({ path: path.join(os.tmpdir(), 'e2e-failure.png') });
   if (errors.length) console.error('Page errors:\n' + errors.join('\n'));

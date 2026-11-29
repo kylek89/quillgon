@@ -68,7 +68,8 @@ export class HttpError extends Error {
   }
 }
 
-const RECENT = path.join(os.homedir(), '.quillgon', 'recent.json');
+const bookHome = () => process.env.QUILLGON_BOOK_HOME || os.homedir();
+const recentFile = () => path.join(bookHome(), '.quillgon', 'recent.json');
 const MAX_BODY = 20 * 1024 * 1024;
 const TOKEN_HEADER = 'x-quillgon-token';
 const LOOPBACK_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
@@ -387,7 +388,7 @@ export class NovelServer {
       'POST',
       '/api/open-sample',
       async ({ server }) => {
-        const dir = path.join(os.homedir(), 'Novels', 'The-Tidekeepers-Ledger');
+        const dir = path.join(bookHome(), 'Novels', 'The-Tidekeepers-Ledger');
         if (!fs.existsSync(path.join(dir, paths.book))) {
           const here = path.dirname(fileURLToPath(import.meta.url));
           const fixture = process.env.QUILLGON_FIXTURE_DIR || path.resolve(here, '../../../fixtures/novella');
@@ -963,18 +964,19 @@ function decodeURIComponentSafe(p: string) {
 }
 
 function expandHome(p: string) {
-  return p.startsWith('~') ? path.join(os.homedir(), p.slice(1)) : p;
+  return p.startsWith('~') ? path.join(bookHome(), p.slice(1)) : p;
 }
 
 function recent(): { dir: string; title: string; opened: string; kind?: string }[] {
   try {
-    return (JSON.parse(fs.readFileSync(RECENT, 'utf8')) as { dir: string; title: string; opened: string; kind?: string }[]).filter((r) => fs.existsSync(path.join(r.dir, 'book.yaml')));
+    return (JSON.parse(fs.readFileSync(recentFile(), 'utf8')) as { dir: string; title: string; opened: string; kind?: string }[]).filter((r) => fs.existsSync(path.join(r.dir, 'book.yaml')));
   } catch {
     return [];
   }
 }
 
 function rememberRecent(dir: string, title: string, kind: string) {
+  const RECENT = recentFile();
   const list = [{ dir, title, kind, opened: new Date().toISOString() }, ...recent().filter((r) => r.dir !== dir)].slice(0, 12);
   try {
     fs.mkdirSync(path.dirname(RECENT), { recursive: true });

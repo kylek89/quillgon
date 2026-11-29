@@ -58,7 +58,6 @@ describe('eval runner', () => {
     process.env.HOME = out;
     try {
       const first = await runEval({ premises, out, models: 'offline', limit: 1 });
-      await new Promise((r) => setTimeout(r, 1100)); // run ids are per second
       const second = await runEval({ premises, out, models: 'offline', limit: 1 });
       const book = first.run.books[0];
       expect(book.error).toBeNull();
@@ -71,7 +70,8 @@ describe('eval runner', () => {
       expect(c.a_wins + c.b_wins + c.ties).toBe(3);
       expect(fs.existsSync(path.join(second.dir, `compare-${first.run.id}.json`))).toBe(true);
     } finally {
-      process.env.HOME = home;
+      if (home === undefined) delete process.env.HOME;
+      else process.env.HOME = home;
     }
-  });
+  }, 90_000);
 });

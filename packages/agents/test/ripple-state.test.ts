@@ -23,6 +23,8 @@ describe('ripple state machine', () => {
 
   it('a revert that conflicts with later work changes nothing and names the files', async () => {
     const { dir, store, ripple } = await appliedRipple();
+    // Exercise checkout conversion even on a Linux CI runner.
+    await store.repo.git.addConfig('core.autocrlf', 'true');
     // The author edits the same lines of the card after the ripple, and commits.
     // (Edits elsewhere in the file merge cleanly and the revert goes ahead.)
     store.saveCard({ ...store.scene('s06').card, mentions: [] });

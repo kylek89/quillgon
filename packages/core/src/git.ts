@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { simpleGit, type SimpleGit } from 'simple-git';
 
@@ -226,23 +227,33 @@ export class Repo {
       if (!known) throw new Error(`the revert was not applied (nothing was changed): no commit ${h}`);
     }
     const merge = hashes.length === 1 && (await this.git.raw(['rev-list', '--parents', '-n', '1', hashes[0]])).trim().split(/\s+/).length > 2;
+    // Aborting a conflict in the author's tree can rewrite line endings and
+    // disturb open editors. Construct the entire revert in a detached checkout.
+    const preview = fs.mkdtempSync(path.join(os.tmpdir(), 'quillgon-revert-'));
+    let attached = false;
     try {
-      await this.git.raw(['revert', '--no-commit', ...(merge ? ['-m', '1'] : []), ...hashes]);
-    } catch (e) {
-      const conflicted = (await this.git.status()).conflicted;
-      await this.git.raw(['revert', '--abort']).catch(() => this.git.raw(['reset', '-q', '--hard', head]));
-      // Belt and braces: whatever abort did, HEAD and the tree are as they were.
-      if ((await this.head()) !== head) await this.git.raw(['reset', '-q', '--hard', head]);
-      if (conflicted.length) throw new RevertConflictError(conflicted);
-      throw new Error(`the revert was not applied (nothing was changed): ${(e as Error).message}`);
+      await this.git.raw(['worktree', 'add', '--detach', preview, head]);
+      attached = true;
+      const scratch = simpleGit(preview);
+      try {
+        await scratch.raw(['revert', '--no-commit', ...(merge ? ['-m', '1'] : []), ...hashes]);
+      } catch (error) {
+        const { conflicted } = await scratch.status();
+        if (conflicted.length) throw new RevertConflictError(conflicted);
+        throw error;
+      }
+      if (!(await scratch.raw(['diff', '--cached', '--name-only'])).trim()) return null;
+      await scratch.commit(message);
+      const target = (await scratch.revparse(['HEAD'])).trim();
+      if (await this.head() !== head || (await this.git.raw(['status', '--porcelain', '--untracked-files=no'])).trim()) {
+        throw new DirtyTreeError('the manuscript changed while preparing the revert');
+      }
+      await this.git.raw(['merge', '--ff-only', '--no-overwrite-ignore', target]);
+      return target;
+    } finally {
+      if (attached) await this.git.raw(['worktree', 'remove', '--force', preview]);
+      else if (fs.existsSync(preview) && fs.readdirSync(preview).length === 0) fs.rmdirSync(preview);
     }
-    if (!(await this.git.raw(['diff', '--cached', '--name-only'])).trim()) {
-      await this.git.raw(['revert', '--quit']).catch(() => undefined);
-      return null;
-    }
-    const r = await this.git.commit(message);
-    await this.git.raw(['revert', '--quit']).catch(() => undefined);
-    return r.commit || null;
   }
 
   /**

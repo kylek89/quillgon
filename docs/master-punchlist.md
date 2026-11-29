@@ -4,7 +4,7 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 
 ## A. Runtime and baseline
 
-- [ ] Run Quillgon and its offline test workflows in an isolated Compose project. Publish the UI on loopback and persist books across container replacement.
+- [x] Run Quillgon and its offline test workflows in an isolated Compose project. Publish the UI on loopback and persist books across container replacement.
 - [ ] QG-EP-000. Fix Windows ripple rollback, eval timing, the default-cards race, and hook warnings. Run the full offline suite and the new-book browser flow twice from a fresh Windows checkout. Add Windows CI.
 - [ ] QG-EP-001. Decide all six post-default commits and the older desktop fixes, integrate the selected changes, and establish the fork's stable branch and upstream sync procedure.
 - [ ] QG-EP-002. Split server route registration and CLI commands along domain boundaries and keep new workspace views in their own modules.
@@ -54,3 +54,5 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 ## Batch verification log
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
+
+- Batch A, Docker on Windows. The studio served HTTP on loopback port 4317. Its 12-scene sample reopened at the same Git revision after replacing the container. The Linux test service passed 288 offline tests with one live test skipped, both type checks, and the 96-scene scale check (largest prompt 5,969 estimated tokens). Two Chromium runs completed the ripple workflow and an eight-scene novel through reader review. The second deliberately held the card-pick request and checked that the defaults action was disabled. The first lint run reported 23 hook warnings. Native Windows acceptance remains open.
