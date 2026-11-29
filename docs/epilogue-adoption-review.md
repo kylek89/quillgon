@@ -426,6 +426,8 @@ Extend covers into a small asset system for portraits and reference art with gen
 
 These give the fork concrete acceptance cases for features already grouped under broader roadmap headings.
 
+Epilogue also verifies an alternate novel across two generations of forks. The restored book retains the original speaker's reviewed voice, a temporary change expires at the chosen scene, and a permanent movement change continues. Unselected suggestions and later edits in the parent stay outside the restored draft. Its exact regression is `tests/test_character_profiles.py` and its live drafting walkthrough is `tests/character-profile-uat.cjs`. This applies to QG-EP-003, 004 and 029.
+
 | Existing item | Implemented author workflow | Acceptance case for the fork | Epilogue evidence |
 | --- | --- | --- | --- |
 | 008 / 014 · Scene direction | Enforce POV, tense, cast limits, and separate word limits for the requested passage and resulting scene. Check exact counts of options and requested entry types. | Extend a four-word draft by five words against a nine-word scene limit. In a separate request, review two new dossiers and one rule individually. | `tests/test_writer_contract.py`, `tests/test_quantities.py` |

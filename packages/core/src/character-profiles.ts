@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { characterFields, CharacterChange, starterVoice, TraitValues, type Trait } from './character-fields.js';
 import { paths, type CharacterEntry, type Project } from './project.js';
 import { storyChronology } from './chronology.js';
+import { approvedEdition, readApprovedRevision } from './edition.js';
 import type { CharacterVoice } from './schemas/index.js';
 import type { GraphStore } from './store.js';
 import { hashValue } from './util.js';
@@ -28,7 +29,15 @@ export function profileSceneOrder(p: Project) {
 function effective(character: CharacterEntry, initial: TraitValues, order: string[], scene: string) {
   const end = order.indexOf(scene);
   const result = { ...initial };
-  for (let i = 0; i < end; i++) Object.assign(result, character.development?.[order[i]]?.traits);
+  const positions = new Map(order.map((id, i) => [id, i]));
+  for (let i = 0; i < end; i++) {
+    const change = character.development?.[order[i]];
+    if (!change) continue;
+    for (const key of Object.keys(change.traits) as Trait[]) {
+      const until = change.until?.[key];
+      if (!until || end < (positions.get(until) ?? -1)) result[key] = change.traits[key];
+    }
+  }
   return result;
 }
 
@@ -42,21 +51,39 @@ export function characterProfile(p: Project, id: string, scene?: string) {
   const current = scene ? character.development?.[scene] : undefined;
   const leaving = { ...entering, ...current?.traits };
   const changes = Object.entries(character.development ?? {}).map(([at, change]) => ({
-    scene: at, title: p.scenes.get(at)?.card.title || at, reason: change.reason, traits: change.traits,
+    scene: at, title: p.scenes.get(at)?.card.title || at, reason: change.reason, traits: change.traits, until: change.until, evidence: change.evidence,
   })).sort((a, b) => order.indexOf(a.scene) - order.indexOf(b.scene));
   const basis = hashValue([id, scene, entering, current, character.bio.profile, character.voice.style]);
-  return { initial, entering, leaving, changes, current, basis };
+  return { initial, entering, leaving, changes, current, basis, later: scene ? order.slice(order.indexOf(scene) + 1) : [] };
 }
 export type CharacterProfileView = ReturnType<typeof characterProfile>;
 
 export async function saveCharacterProfile(store: GraphStore, id: string, scene: string | undefined, raw: unknown) {
-  const { basis, traits, reason } = CharacterChange.extend({ basis: z.string() }).parse(raw);
+  const { basis, traits, reason, until, quotes } = CharacterChange.omit({ evidence: true }).extend({
+    basis: z.string(), quotes: TraitValues.optional(),
+  }).parse(raw);
   const view = characterProfile(store.project, id, scene);
   if (basis !== view.basis) throw new Error('The character profile changed. Reopen it before saving.');
   const character = store.project.characters.get(id)!;
   if (scene) {
     const history = { ...character.development };
-    if (Object.keys(traits).length) history[scene] = { traits, reason };
+    const expiry = { ...(until ?? view.current?.until) };
+    const evidence = { ...view.current?.evidence };
+    for (const { key } of characterFields) {
+      if (traits[key] === undefined) { delete expiry[key]; delete evidence[key]; continue; }
+      if (expiry[key] && !view.later.includes(expiry[key]!)) throw new Error('Choose an expiry after the change in story time.');
+      const quote = quotes?.[key]?.trim();
+      if (quote === undefined || quote === evidence[key]?.quote) continue;
+      if (!quote) { delete evidence[key]; continue; }
+      const revision = approvedEdition(store.dir).accepted[scene]?.revision;
+      if (!revision) throw new Error('Approve this scene before citing it as evidence.');
+      const passage = readApprovedRevision(store.dir, revision).passage;
+      const start = passage.indexOf(quote);
+      if (start < 0 || passage.indexOf(quote, start + 1) >= 0) throw new Error('Choose a quote that occurs exactly once in the approved passage.');
+      evidence[key] = { revision, quote, start, end: start + quote.length };
+    }
+    if (Object.keys(traits).length) history[scene] = { traits, reason,
+      ...(Object.keys(expiry).length ? { until: expiry } : {}), ...(Object.keys(evidence).length ? { evidence } : {}) };
     else delete history[scene];
     store.saveCharacterDevelopment(id, history);
     await store.commit('Character development for ' + character.bio.name + ' at ' + scene, { files: [paths.development(id)] });

@@ -12,6 +12,7 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 ## B. Authoring and the erotic scene planner
 
 - [x] QG-EP-029. Expand character dossiers with physical stats, appearance, personality, psychological profiles and a distinct dialogue voice per character. Track changes to these traits at scene boundaries and compare the entering and leaving character. Verify older bios, unit-preserving edits, multiple speakers, and earlier scenes insulated from later changes in Docker.
+  - [x] Give individual changes an optional expiry in story time. Cite the exact approved words behind a change. Restore a second-generation fork on its own with the speaker, temporary and permanent changes, citation and later working draft intact.
 
 - [x] QG-EP-027. Enable the planner per adult novel. Mark existing cards, count rolling chapter coverage, expose unplaced cards, compare encounter options, save the chosen reason, and pass purpose and boundaries to the writer. Exercise repeated chapter names and out-of-order planning. Verify the approved coverage view with batch C. Include participant goals and a post-draft review of the intended relationship change.
   - [x] Working-outline planning and coverage, participant goals, writer integration, and revision-aware draft comparison.
@@ -74,6 +75,8 @@ The fork develops on `fork/implementation` and promotes verified commits to `sta
 GitHub confirmed `stable` as the fork's default branch. The six-commit integration at `f8f93e2` was promoted after [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46222193806) passed.
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
+
+- Character evolution across forks. Docker passed 328 offline tests, type checks, zero-warning lint and the updated browser workflow. A changed rhythm expired at the specified scene while a movement change persisted. A second-generation fork reopened in an empty library with the correct earlier voice and the original approved words establishing the change.
 
 - Batch C, recovery. Docker passed 327 offline tests, both type checks and zero-warning lint. Chromium created a named point, downloaded its archive and checked integrity. A fresh library resumed an interrupted two-volume import with the same identities, sources, cover files, approved text, working text and history receipts. The recovery drill repaired a damaged immutable passage while keeping the later working draft. Automatic daily points retain the latest five per book. Named points remain available.
 

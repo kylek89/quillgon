@@ -231,6 +231,7 @@ try {
   await dossier.getByRole('button', { name: 'Edit changes at this scene' }).click();
   await dossier.getByLabel('Change rhythm and sentence length').check();
   await dossier.getByLabel('Rhythm and sentence length', { exact: true }).fill('Long, careful replies.');
+  await dossier.getByLabel('Revert rhythm and sentence length before').selectOption(proj.scenes[3].id);
   await dossier.getByLabel('Reason for this change').fill('The interview changes how they answer.');
   await dossier.getByRole('button', { name: 'Save profile' }).click();
   await dossier.getByText('Leaving · Long, careful replies.', { exact: true }).waitFor();
@@ -240,6 +241,9 @@ try {
   await dossier.getByText('Entering · Two short clauses.', { exact: true }).waitFor();
   await dossier.getByText('Leaving · Long, careful replies.', { exact: true }).waitFor();
   step('character dossier: saved physical and psychological traits, changed dialogue rhythm at one scene, and reopened both sides of the change');
+  await dossier.getByLabel('Character at').selectOption(proj.scenes[3].id);
+  await dossier.getByText('Two short clauses.', { exact: true }).waitFor();
+  step('character dossier: the temporary voice expired at the chosen scene');
   await page.getByRole('button', { name: 'Story timeline', exact: true }).click();
   await page.getByLabel('Start in story time').fill('Day 2');
   await page.getByRole('button', { name: 'Save scene time' }).click();

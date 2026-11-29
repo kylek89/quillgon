@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { characterFields, type Trait, type TraitValues } from '@quillgon/core/character-fields';
-import type { CharacterProfileView } from '@quillgon/core';
+import type { ApprovedRevision, CharacterProfileView } from '@quillgon/core';
 import { Button, Field } from '../components/ui';
 import { get, put } from '../lib/api';
 import { useApp } from '../lib/app';
@@ -17,6 +17,8 @@ export function CharacterDossier({ character, scenes }: { character: string; sce
   const [view, setView] = useState<CharacterProfileView | null>(null);
   const [draft, setDraft] = useState<TraitValues>({});
   const [reason, setReason] = useState('');
+  const [until, setUntil] = useState<TraitValues>({}), [quotes, setQuotes] = useState<TraitValues>({});
+  const [citation, setCitation] = useState<{ record: ApprovedRevision; start: number; end: number } | null>(null);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -25,17 +27,18 @@ export function CharacterDossier({ character, scenes }: { character: string; sce
   const url = '/characters/' + character + '/profile' + (scene ? '?scene=' + encodeURIComponent(scene) : '');
   useEffect(() => {
     let current = true;
-    setView(null); setEditing(false); setError('');
+    setView(null); setEditing(false); setError(''); setCitation(null);
     get<CharacterProfileView>(url).then(result => { if (current) setView(result); }, e => { if (current) setError(String(e)); });
     return () => { current = false; };
   }, [url, version]);
   const initial = scene ? view?.current?.traits ?? {} : view?.initial ?? {};
-  const dirty = editing && (JSON.stringify(draft) !== JSON.stringify(initial) || (scene && reason !== (view?.current?.reason ?? '')));
+  const dirty = editing && (JSON.stringify(draft) !== JSON.stringify(initial) || (scene && (
+    reason !== (view?.current?.reason ?? '') || JSON.stringify(until) !== JSON.stringify(view?.current?.until ?? {}) || Object.keys(quotes).length > 0)));
   useUnsavedChanges(!!dirty, 'character dossier edits');
   const fields = characterFields.filter(f => f.group === group);
   const changeTrait = (key: Trait, value: string) => setDraft(old => ({ ...old, [key]: value }));
   const edit = () => {
-    setDraft({ ...initial }); setReason(view?.current?.reason ?? '');
+    setDraft({ ...initial }); setReason(view?.current?.reason ?? ''); setUntil({ ...view?.current?.until }); setQuotes({});
     setEditing(true); setError(''); setNotice('');
   };
   async function save() {
@@ -43,7 +46,7 @@ export function CharacterDossier({ character, scenes }: { character: string; sce
     setBusy(true); setError('');
     try {
       const traits = scene ? draft : Object.fromEntries(Object.entries(draft).filter(([key, value]) => value !== initial[key as Trait]));
-      await put(url, { basis: view.basis, traits, reason });
+      await put(url, { basis: view.basis, traits, reason, ...(scene ? { until, quotes } : {}) });
       setEditing(false); setNotice(scene ? 'Scene changes saved.' : 'Starting profile saved.'); setVersion(n => n + 1);
       await refresh();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
@@ -62,10 +65,17 @@ export function CharacterDossier({ character, scenes }: { character: string; sce
           {scene && view.current?.traits[f.key] !== undefined ? <>
             <dd>Entering · {view.entering[f.key] || 'Unspecified'}</dd>
             <dd>Leaving · {view.leaving[f.key] || 'Unspecified'}</dd>
+            {view.current.until?.[f.key] && <dd>Reverts before {scenes.find(s => s.id === view.current?.until?.[f.key])?.card.title || view.current.until[f.key]}</dd>}
+            {view.current.evidence?.[f.key] && <dd><Button onClick={async () => {
+              const ref = view.current!.evidence![f.key]!;
+              try { const record = await get<ApprovedRevision>('/edition/revisions/' + ref.revision); setCitation({ record, start: ref.start, end: ref.end }); }
+              catch (e) { setError((e as Error).message); }
+            }}>Read evidence for {f.label.toLowerCase()}</Button></dd>}
           </> : <dd style={{ whiteSpace: 'pre-wrap' }}>{view.leaving[f.key]}</dd>}
         </div>)}</dl>
       {fields.every(f => !view.leaving[f.key] && !view.entering[f.key]) && <p className="muted">No {group.toLowerCase()} details recorded here.</p>}
       {view.current?.reason && <p>{view.current.reason}</p>}
+      {citation && <section className="card stack"><h4>{citation.record.card.title}</h4><p style={{ whiteSpace: 'pre-wrap' }}>{citation.record.passage.slice(0, citation.start)}<mark>{citation.record.passage.slice(citation.start, citation.end)}</mark>{citation.record.passage.slice(citation.end)}</p><div><Button onClick={() => setCitation(null)}>Close cited passage</Button></div></section>}
       <div><Button onClick={edit}>{scene ? 'Edit changes at this scene' : 'Edit starting profile'}</Button></div>
       {!!view.changes.length && <details><summary>Character change history</summary>
         <ul>{view.changes.map(c => <li key={c.scene}>
@@ -85,6 +95,12 @@ export function CharacterDossier({ character, scenes }: { character: string; sce
             <textarea className="textarea" rows={['age', 'height', 'weight', 'build'].includes(f.key) ? 1 : 2}
               value={draft[f.key] ?? ''} maxLength={16000} onChange={e => changeTrait(f.key, e.target.value)} />
           </Field>}
+          {scene && override && <>
+            <Field label={'Revert ' + f.label.toLowerCase() + ' before'}><select className="select" value={until[f.key] ?? ''} onChange={e => {
+              const next = { ...until }; if (e.target.value) next[f.key] = e.target.value; else delete next[f.key]; setUntil(next);
+            }}><option value="">Keep until another change</option>{view.later.map(id => <option value={id} key={id}>{scenes.find(s => s.id === id)?.card.title || id} · {id}</option>)}</select></Field>
+            <Field label={'Supporting quote for ' + f.label.toLowerCase()} hint="Optional exact words from the approved passage."><textarea className="textarea" rows={2} value={quotes[f.key] ?? view.current?.evidence?.[f.key]?.quote ?? ''} onChange={e => setQuotes(old => ({ ...old, [f.key]: e.target.value }))} /></Field>
+          </>}
         </div>;
       })}
       {scene && <Field label="Reason for this change"><textarea className="textarea" value={reason} maxLength={2000} onChange={e => setReason(e.target.value)} /></Field>}

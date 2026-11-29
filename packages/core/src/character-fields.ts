@@ -41,7 +41,12 @@ export type Trait = (typeof characterFields)[number]['key'];
 export const TraitKey = z.enum(characterFields.map(f => f.key));
 export const TraitValues = z.partialRecord(TraitKey, z.string().max(16000));
 export type TraitValues = z.infer<typeof TraitValues>;
-export const CharacterChange = z.object({ traits: TraitValues, reason: z.string().max(2000).default('') });
+const sceneId = z.string().regex(/^[a-z0-9][a-z0-9-]*$/);
+export const CharacterChange = z.object({
+  traits: TraitValues, reason: z.string().max(2000).default(''),
+  until: z.partialRecord(TraitKey, sceneId).optional(),
+  evidence: z.partialRecord(TraitKey, z.object({ revision: z.string().regex(/^[0-9a-f]{64}$/), quote: z.string(), start: z.number().int().nonnegative(), end: z.number().int().positive() })).optional(),
+});
 export type CharacterChange = z.infer<typeof CharacterChange>;
 export const ProfileHistory = z.record(z.string().regex(/^[a-z0-9][a-z0-9-]*$/), CharacterChange);
 export type ProfileHistory = z.infer<typeof ProfileHistory>;

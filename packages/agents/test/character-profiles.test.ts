@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest';
-import { characterProfile, saveCharacterProfile, sceneCharacterVoices, writerContext, type TraitValues } from '@quillgon/core';
+import { approvedEdition, BookLibrary, characterProfile, createArchive, GraphStore, readApprovedRevision, restoreArchive, saveCharacterProfile, sceneCharacterVoices, writerContext, type TraitValues } from '@quillgon/core';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { writer } from '../src/agents/writer/index.js';
 import { fixtureEngine } from './helpers.js';
 
@@ -58,4 +61,36 @@ it('assigns distinct editable starting voices to blank fictional profiles and pr
   expect(sceneCharacterVoices(store.project, 's01', ['mara'])[0].voice.sample_lines).toEqual(before.sample_lines);
   store.updateBook({ kind: 'memoir' });
   expect(sceneCharacterVoices(store.project, 's01', ids).every(s => !s.voice.style)).toBe(true);
+});
+
+it('expires one trait independently and carries reviewed character evidence through two forks and a standalone restore', async () => {
+  const { store } = await fixtureEngine();
+  const home = () => fs.mkdtempSync(path.join(os.tmpdir(), 'quillgon-character-fork-'));
+  const library = new BookLibrary(home()), fresh = new BookLibrary(home());
+  const original = library.register(store), id = 'mara';
+  const set = (s: GraphStore, scene: string | undefined, traits: TraitValues, extra: object = {}) =>
+    saveCharacterProfile(s, id, scene, { basis: characterProfile(s.project, id, scene).basis, traits, ...extra });
+  await set(store, undefined, { rhythm: 'Two clipped clauses.', movement: 'Steady stride.' });
+  const passage = 'Mara rested her weight on the rail. “Give me a moment.”';
+  store.saveProse('s02', passage, 'author'); store.setSceneStatus('s02', { status: 'approved' });
+  const ref = approvedEdition(store.dir).accepted.s02.revision;
+  await set(store, 's02', { rhythm: 'Careful questions.', movement: 'Leans to the right.' }, {
+    until: { rhythm: 's04' }, quotes: { movement: 'Mara rested her weight on the rail.' },
+  });
+  await expect(set(store, 's02', { rhythm: 'Wait.' }, { until: { rhythm: 's01' } })).rejects.toThrow('after');
+  store.saveProse('s02', 'A different working version.', 'author');
+  const first = await library.fork(original, 'First alternate'), second = await library.fork(first, 'Second alternate');
+  await set(store, undefined, { rhythm: 'A subsequent change in the original.' });
+  await restoreArchive(fresh, createArchive(library, { book: second }, 'Standalone alternate').bytes);
+  const fork = GraphStore.open(fresh.book(second).dir, { noIndex: true });
+  try {
+    expect(fresh.view().books).toHaveLength(1);
+    expect(characterProfile(fork.project, id, 's01').entering.rhythm).toBe('Two clipped clauses.');
+    expect(characterProfile(fork.project, id, 's03').entering.rhythm).toBe('Careful questions.');
+    expect(characterProfile(fork.project, id, 's04').entering).toMatchObject({ rhythm: 'Two clipped clauses.', movement: 'Leans to the right.' });
+    const evidence = characterProfile(fork.project, id, 's02').current?.evidence?.movement;
+    expect(evidence?.revision).toBe(ref);
+    expect(readApprovedRevision(fork.dir, ref).passage.slice(evidence!.start, evidence!.end)).toBe(evidence?.quote);
+    expect(fork.scene('s02').prose?.body).toBe('A different working version.');
+  } finally { fork.close(); library.close(); fresh.close(); }
 });
