@@ -55,6 +55,10 @@ export const writer = defineAgent({
         .map((v) => `### ${v.name}\nPatterns: ${v.voice.speech_patterns.join('; ')}\nSample lines: ${v.voice.sample_lines.map((l) => `“${l}”`).join(' ')}\nAvoid: ${v.voice.avoid.join('; ')}\n${v.voice.notes}`)
         .join('\n\n')}`,
     );
+    if (i.character_profiles?.length) parts.push('## Character details at this scene\nUse observable details when the action calls for them. Respect viewpoint and show any recorded transition as the scene unfolds.\n' + i.character_profiles.map(c => c.name + '\n' + c.details).join('\n\n'));
+    const dialogueStyles = i.voices.filter(v => v.voice.style);
+    if (dialogueStyles.length) parts.push('## Dialogue direction by speaker\nKeep each speaker’s rhythm, diction and subtext distinct. Use example lines as references.\n' +
+      dialogueStyles.map(v => v.name + '\n' + Object.entries(v.voice.style!).map(([key, value]) => key + ': ' + value).join('\n')).join('\n\n'));
     if (i.threads.length) parts.push(`## Threads this scene touches\n${i.threads.map((t) => `- ${t.title || t.id} (${t.kind}): ${t.description}`).join('\n')}`);
     if (i.story_so_far) parts.push(`## The story so far\n${i.story_so_far}`);
     if (i.recent_cards.length) parts.push(`## The scenes just before (cards)\n${i.recent_cards.map((r) => `- ${r.id} ${r.title}: ${r.outcome}`).join('\n')}`);

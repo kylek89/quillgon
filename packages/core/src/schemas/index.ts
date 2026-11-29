@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TraitValues } from '../character-fields.js';
 
 /**
  * Every file in a manuscript repo is validated by one of these schemas.
@@ -255,6 +256,7 @@ export type Thread = z.infer<typeof Thread>;
 // ---------------------------------------------------------------- characters/<id>/
 
 export const CharacterBio = z.object({
+  profile: TraitValues.optional(),
   id: Id,
   name: z.string().min(1),
   role: z.string().default(''),
@@ -288,6 +290,7 @@ export const CharacterBio = z.object({
 export type CharacterBio = z.infer<typeof CharacterBio>;
 
 export const CharacterVoice = z.object({
+  style: TraitValues.optional(),
   speech_patterns: z.array(z.string()).default([]),
   sample_lines: z.array(z.string()).default([]),
   avoid: z.array(z.string()).default([]),

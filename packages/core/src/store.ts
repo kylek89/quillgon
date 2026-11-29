@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { pinApprovedPassage } from './edition.js';
+import { ProfileHistory } from './character-fields.js';
 import path from 'node:path';
 import {
   Book,
@@ -254,9 +255,18 @@ export class GraphStore {
     this.write(paths.bio(bio.id), serialise.bio(bio));
     this.write(paths.voice(bio.id), serialise.voice(voice));
     this.write(paths.state(bio.id), toYaml(state));
-    this.project.characters.set(bio.id, { id: bio.id, bio, voice, state });
+    this.project.characters.set(bio.id, { id: bio.id, bio, voice, state, development: prev?.development ?? {} });
     this.after(`character:${bio.id}`);
     return this.project.characters.get(bio.id)!;
+  }
+
+  saveCharacterDevelopment(id: string, input: unknown) {
+    const character = this.project.characters.get(id);
+    if (!character) throw new Error('Unknown character ' + id);
+    const history = ProfileHistory.parse(input);
+    this.write(paths.development(id), toYaml(history), true);
+    character.development = history;
+    this.after('character:' + id);
   }
 
   saveCharacterState(id: string, value: unknown) {

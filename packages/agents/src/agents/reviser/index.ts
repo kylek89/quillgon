@@ -38,7 +38,7 @@ export const reviseProse = defineAgent({
       `## The upstream change\n${i.change}`,
       json('Old card', i.old_card),
       json('New card', i.new_card),
-      `## Voices\n${i.voices.map((v) => `- ${v.name}: ${v.voice.speech_patterns.join('; ')}`).join('\n')}`,
+      json('Dialogue direction by speaker', i.voices),
       `## Old prose\n${i.old_prose}`,
     ].join('\n\n'),
 });

@@ -2,6 +2,7 @@ import type { Project } from './project.js';
 import { sceneOrder, stateBefore } from './project.js';
 import type { ProjectIndex } from './index-db.js';
 import type { WriterInput } from './agents/contracts.js';
+import { profileSceneOrder, sceneCharacterDescriptions, sceneCharacterVoices } from './character-profiles.js';
 import { obligationsForScene } from './obligations.js';
 import { styleRules } from './style-sheet.js';
 import { BUDGET, clip, storySoFar, wordsPerScene } from './scope.js';
@@ -23,10 +24,9 @@ export function writerContext(p: Project, sceneId: string, index: ProjectIndex |
     name: p.characters.get(c)?.bio.name ?? c,
     snapshot: stateBefore(p, c, sceneId, order)?.snapshot ?? null,
   }));
-  const speaking = new Set([card.pov, ...card.characters]);
-  const voices = [...speaking]
-    .filter((c) => p.characters.has(c))
-    .map((c) => ({ character: c, name: p.characters.get(c)!.bio.name, voice: p.characters.get(c)!.voice }));
+  const storyOrder = profileSceneOrder(p);
+  const voices = sceneCharacterVoices(p, sceneId, [card.pov, ...card.characters], storyOrder);
+  const descriptions = sceneCharacterDescriptions(p, sceneId, card.characters, card.pov, storyOrder);
   const threads = card.threads_touched.map((t) => p.threads.get(t)).filter((t) => !!t);
   const factIds = new Set([...card.reveals, ...card.mentions.map((m) => m.fact), ...states.flatMap((s) => s.snapshot?.knows ?? [])]);
   const facts = p.factGlossary.facts.filter((f) => factIds.has(f.id));
@@ -48,6 +48,7 @@ export function writerContext(p: Project, sceneId: string, index: ProjectIndex |
     recent_cards: recent,
     states,
     voices,
+    ...(descriptions.length ? { character_profiles: descriptions } : {}),
     threads,
     facts,
     style_samples: clip(p.style.samples, BUDGET.styleSamples),

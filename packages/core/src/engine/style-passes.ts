@@ -1,5 +1,6 @@
 import type { AgentSuite, SpanEdit, VoiceFlag } from '../agents/contracts.js';
 import type { GraphStore } from '../store.js';
+import { sceneCharacterVoices } from '../character-profiles.js';
 import { dialogue } from '../context.js';
 import { findBannedPatterns, type BannedHit } from '../style.js';
 import { applyFixes, checkStyle, type StyleViolation } from '../style-check.js';
@@ -64,9 +65,7 @@ export async function runStylePasses(
     .map((l) => ({ character: l.character!, line: l.line }));
   let voiceFlags: VoiceFlag[] = [];
   if (lines.length) {
-    const voices = card.characters
-      .filter((c) => p.characters.has(c))
-      .map((c) => ({ character: c, name: p.characters.get(c)!.bio.name, voice: p.characters.get(c)!.voice }));
+    const voices = sceneCharacterVoices(p, sceneId, [card.pov, ...card.characters]);
     voiceFlags = (await agents.voice({ scene: sceneId, lines, voices })).flags.filter((f) => text.includes(f.line));
     if (voiceFlags.length) {
       progress('voice', `Revising ${voiceFlags.length} line${voiceFlags.length === 1 ? '' : 's'}`);

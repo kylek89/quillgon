@@ -35,6 +35,7 @@ import { builtinPrompt, createSuite, loadPrompt } from '@quillgon/agents';
 import { projectSnapshot, sceneDetail } from './snapshot.js';
 import { registerEncounterRoutes } from './encounters.js';
 import { registerEditionRoutes } from './edition.js';
+import { registerCharacterProfileRoutes } from './character-profiles.js';
 import { exportManuscript } from './export.js';
 import { coverAvailability, coverImage, CoverOptions, generateCover, listCovers } from './covers.js';
 import { DictateRequest, dictate, voiceStatus } from './dictation.js';
@@ -358,6 +359,7 @@ export class NovelServer {
     const r = this.route.bind(this);
     registerEncounterRoutes(r);
     registerEditionRoutes(r);
+    registerCharacterProfileRoutes(r);
 
     // --- app & projects
     r('GET', '/api/health', ({ server }) => ({ ok: true, open: server.engine?.store.dir ?? null, recent: recent() }), true);

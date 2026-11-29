@@ -188,7 +188,12 @@ export class Pipeline {
     if (!alt) throw new Error(`no structure alternative #${index}`);
     for (const c of alt.characters) {
       const prev = this.p.characters.get(c.bio.id);
-      this.store.saveCharacter({ bio: c.bio, voice: c.voice, state: prev?.state ?? {} });
+      const authored = Object.entries(prev?.bio ?? {}).filter(([, value]) =>
+        Array.isArray(value) ? value.length > 0 : value !== undefined && value !== '');
+      const bio = { ...c.bio, ...Object.fromEntries(authored) };
+      const oldVoice = prev?.voice;
+      const hasVoice = oldVoice && (oldVoice.speech_patterns.length || oldVoice.sample_lines.length || oldVoice.avoid.length || oldVoice.notes || oldVoice.style);
+      this.store.saveCharacter({ bio, voice: hasVoice ? oldVoice : c.voice, state: prev?.state ?? {} });
     }
     for (const t of alt.threads) {
       this.store.saveThread({ ...t, setup_scene: null, payoff_scene: null, beats: [], status: 'planned' });

@@ -439,6 +439,18 @@ These give the fork concrete acceptance cases for features already grouped under
 
 On November 28, 2026, 27 focused Epilogue backend checks passed across the erotic planner, writer contracts, manuscript questions, planning exchanges, exact quantities, and directional relationships. The browser, accessibility, and historical repair examples above also draw on Epilogue's existing acceptance record.
 
+Epilogue's acceptance record also describes three cases for the fork's existing items.
+
+- **Chapter reports (022).** Run a Reader Report on the second chapter named *Homecoming*. After a move or rename, the saved report retains its original title, scope and sources. A rerun follows the identified chapter. Evidence is in `tests/test_report_revisions.py` and `tests/chapter-reader-uat.cjs`.
+- **Repairing legacy scene copies (005).** If an imported book contains two files carrying the same scene ID, assign an independent ID to the alternate and keep the earlier accepted revision in the edition. Evidence is in `tests/legacy-scene-copy-uat.cjs`.
+- **Revising a long scene on a smaller model (014).** A 7,504-word scene was revised in eight passage calls. Opening a passage from Run details highlighted the exact source span before the author applied the edit. Evidence is in `tests/passage_revision_uat.py` and the acceptance record.
+
+#### QG-EP-029 — Evolving character dossiers and dialogue
+
+The fork adds author-editable physical attributes, personality, psychology and individual voice direction. Story start supplies the baseline. A scene can change a single detail while preserving the others. The inspector shows both sides of the change and the author's reason. The writer, dialogue checker and ripple reviser use the voice effective at that scene. Epilogue's PRD describes a character baseline and scene history, and its acceptance record reports verified physical continuity and disclosure. The fork's editable fields and dialogue behavior have their own Docker acceptance cases.
+
+**Acceptance case.** Save a character's height with units, give two speakers different rhythms and sample lines, then change one speaker's gait, coping response and voice after a fall. Reopen the book. A flashback uses the earlier characterization and a later scene uses the changed characterization. The second speaker retains their own voice.
+
 ## Dependency order
 
 ```text

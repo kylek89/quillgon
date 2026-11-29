@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ZodType } from 'zod';
+import { ProfileHistory } from './character-fields.js';
 import {
   Book,
   CharacterBio,
@@ -47,6 +48,7 @@ export interface CharacterEntry {
   bio: CharacterBio;
   voice: CharacterVoice;
   state: CharacterState;
+  development?: ProfileHistory;
 }
 
 export interface StyleFiles {
@@ -102,6 +104,7 @@ export const paths = {
   styleSheet: 'style/style.yaml',
   bio: (id: string) => `characters/${id}/bio.md`,
   voice: (id: string) => `characters/${id}/voice.md`,
+  development: (id: string) => `characters/${id}/development.yaml`,
   state: (id: string) => `characters/${id}/state.yaml`,
   card: (id: string) => `scenes/${id}/card.yaml`,
   prose: (id: string) => `scenes/${id}/prose.md`,
@@ -311,7 +314,8 @@ export function loadProject(dir: string): LoadResult {
     if (bio.id !== id) issues.push({ severity: 'error', file: paths.bio(id), path: 'id', message: `id "${bio.id}" does not match folder name` });
     const voice = mdFile(CharacterVoice, paths.voice(id), parsers.voice, {}) ?? CharacterVoice.parse({});
     const state = yamlFile(CharacterState, paths.state(id), {}) ?? {};
-    characters.set(id, { id, bio, voice, state });
+    const development = yamlFile(ProfileHistory, paths.development(id), {}) ?? {};
+    characters.set(id, { id, bio, voice, state, development });
   }
 
   const scenes = new Map<string, SceneEntry>();

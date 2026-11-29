@@ -13,6 +13,8 @@ export * from './agents/contracts.js';
 export * from './context.js';
 export * from './encounters.js';
 export * from './edition.js';
+export * from './character-fields.js';
+export * from './character-profiles.js';
 export * from './scope.js';
 export * from './eval.js';
 export * from './engine/style-passes.js';

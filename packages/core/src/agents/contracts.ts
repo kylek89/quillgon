@@ -70,7 +70,12 @@ export type PlotPointsOutput = z.infer<typeof PlotPointsOutput>;
 
 // ------------------------------------------------------------------ planner: structure
 
-export const CharacterDraft = z.object({ bio: CharacterBio, voice: CharacterVoice });
+// The structure planner proposes a compact cast. Rich dossiers remain editable in the book.
+const CastVoiceStyle = z.object({ rhythm: z.string(), diction: z.string(), tactic: z.string(), stress_voice: z.string() }).partial();
+export const CharacterDraft = z.object({
+  bio: CharacterBio.omit({ profile: true }),
+  voice: CharacterVoice.extend({ style: CastVoiceStyle.optional() }),
+});
 export type CharacterDraft = z.infer<typeof CharacterDraft>;
 
 export const StructureAlternative = z.object({
@@ -121,7 +126,7 @@ export const CardsInput = z.object({
 });
 export type CardsInput = z.infer<typeof CardsInput>;
 
-export const CardDraft = SceneCard.omit({ status: true, lock: true });
+export const CardDraft = SceneCard.omit({ status: true, lock: true, encounter: true });
 export type CardDraft = z.infer<typeof CardDraft>;
 
 export const CardsOutput = z.object({
@@ -182,6 +187,7 @@ export const WriterInput = z.object({
   story_so_far: z.string().default(''),
   recent_cards: z.array(SceneCard),
   encounter_settings: EncounterSettings.optional(),
+  character_profiles: z.array(z.object({ character: Id, name: z.string(), details: z.string() })).optional(),
   states: z.array(z.object({ character: Id, name: z.string(), snapshot: StateSnapshot.nullable() })),
   voices: z.array(z.object({ character: Id, name: z.string(), voice: CharacterVoice })),
   threads: z.array(Thread),

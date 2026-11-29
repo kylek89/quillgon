@@ -5,13 +5,13 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 ## A. Runtime and baseline
 
 - [x] Run Quillgon and its offline test workflows in an isolated Compose project. Publish the UI on loopback and persist books across container replacement.
-- [ ] QG-EP-000. Fix Windows ripple rollback, eval timing, the default-cards race, and hook warnings. Run the full offline suite and the new-book browser flow twice from a fresh Windows checkout. Add Windows CI.
+- [x] QG-EP-000. Fix Windows ripple rollback, eval timing, the default-cards race, and hook warnings. Run the full offline suite and the new-book browser flow twice from a fresh Windows checkout. Add Windows CI.
 - [ ] QG-EP-001. Decide all six post-default commits and the older desktop fixes, integrate the selected changes, and establish the fork's stable branch and upstream sync procedure.
 - [ ] QG-EP-002. Split server route registration and CLI commands along domain boundaries and keep new workspace views in their own modules.
 
 ## B. Authoring and the erotic scene planner
 
-- [ ] QG-EP-029. Expand character dossiers with physical stats, appearance, personality, psychological profiles and a distinct dialogue voice per character. Track changes to these traits at scene boundaries and compare the entering and leaving character. Verify older bios, unit-preserving edits, multiple speakers, and earlier scenes insulated from later changes in Docker.
+- [x] QG-EP-029. Expand character dossiers with physical stats, appearance, personality, psychological profiles and a distinct dialogue voice per character. Track changes to these traits at scene boundaries and compare the entering and leaving character. Verify older bios, unit-preserving edits, multiple speakers, and earlier scenes insulated from later changes in Docker.
 
 - [x] QG-EP-027. Enable the planner per adult novel. Mark existing cards, count rolling chapter coverage, expose unplaced cards, compare encounter options, save the chosen reason, and pass purpose and boundaries to the writer. Exercise repeated chapter names and out-of-order planning. Verify the approved coverage view with batch C. Include participant goals and a post-draft review of the intended relationship change.
   - [x] Working-outline planning and coverage, participant goals, writer integration, and revision-aware draft comparison.
@@ -58,6 +58,9 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 ## Batch verification log
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
+
+- Batch B, evolving character dossiers. A fresh Docker build passed 292 tests with the optional live test skipped, type checking, and ESLint with zero warnings. Chromium saved height, coping response and voice rhythm, recorded a change at a scene, and reloaded the before-and-after values. The flashback regression verified two different speakers, scene-scoped dialogue and appearance, and a private fear withheld from another viewpoint. The 96-scene benchmark stayed below 8,000 estimated tokens.
+- Batch A, Windows acceptance. Independent fresh Windows checkouts passed the full verification and browser jobs in [the first run](https://github.com/kylek89/quillgon/actions/runs/46220563248) and [the zero-warning run](https://github.com/kylek89/quillgon/actions/runs/46221156120). Ubuntu passed both job pairs as well.
 
 - Batch B and the first edition feature from C. Docker passed both type checks and the expanded planner regressions. Chromium approved a passage, removed its working designation and reopened the original purpose and text from approved coverage. The integration test also changed the prose itself, reloaded the book and verified that both editions survived under the correct chapter ID.
 

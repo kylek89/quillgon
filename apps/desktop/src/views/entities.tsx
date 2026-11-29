@@ -6,6 +6,7 @@ import type { CharacterEntry, ImpactResult, StateSnapshot, Thread } from '../lib
 import { factLabel, hue, plural } from '../lib/util';
 import { Avatar, Badge, Button, Chip, Drawer, Empty, Field, ListEditor, Segmented } from '../components/ui';
 import { Ledger } from './ledger';
+import { CharacterDossier } from './character-dossier';
 
 /** After an edit that has an impact, offer the ripple. */
 function useRippleOffer() {
@@ -335,6 +336,7 @@ function CharacterDetail({ c, onEdit }: { c: CharacterEntry; onEdit: () => void 
         </div>
       </div>
 
+      <CharacterDossier key={p!.dir + '/' + c.id} character={c.id} scenes={p!.scenes} />
       {p!.life && <PersonStories id={c.id} />}
 
       {!p!.life && <div className="card" style={{ overflowX: 'auto' }}>

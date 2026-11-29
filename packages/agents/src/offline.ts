@@ -1,3 +1,4 @@
+import { starterVoice } from '@quillgon/core';
 import type {
   AgentSuite,
   CritiqueOutput,
@@ -290,7 +291,7 @@ export class OfflineSuite implements AgentSuite {
         ],
         characters: people.map((p, i) => ({
           bio: { id: p.id, name: p.name, role: p.role || (i === 0 ? 'protagonist' : 'supporting'), goals: [], aliases: [], background: '', want: '', need: '', wound: '', lie: '', arc: '' },
-          voice: { speech_patterns: i === 0 ? ['direct questions', 'short sentences'] : ['deflects', 'answers with a question'], sample_lines: [], avoid: [], notes: '' },
+          voice: { style: starterVoice(p.id), speech_patterns: i === 0 ? ['direct questions', 'short sentences'] : [], sample_lines: [], avoid: [], notes: '' },
         })),
       };
     };
@@ -375,7 +376,9 @@ export class OfflineSuite implements AgentSuite {
     paras.push(`${nameOfId(c.pov)} came to the ${c.location.replace(/-/g, ' ')} in the ${c.time.split(' ').pop() ?? 'day'}. ${c.purpose}`);
     c.beats.forEach((b, i) => {
       const speaker = c.characters[i % Math.max(1, c.characters.length)] ?? c.pov;
-      const sample = input.voices.find((v) => v.character === speaker)?.voice.sample_lines[0];
+      const voice = input.voices.find(v => v.character === speaker)?.voice;
+      const examples = voice?.sample_lines ?? [];
+      const sample = examples.length ? examples[Math.floor(i / Math.max(1, c.characters.length)) % examples.length] : undefined;
       paras.push(`${capitalise(b)}.${sample ? ` '${sample}' ${nameOfId(speaker)} said.` : ''}`);
     });
     for (const m of c.mentions) {

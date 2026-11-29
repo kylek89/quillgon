@@ -35,6 +35,7 @@ export const plannerStructures = defineAgent({
   render: (i) =>
     [
       '# Task: act and chapter structure — three alternatives (obvious, unexpected, wildcard)',
+      'Give each fictional character an individual dialogue voice. Differentiate syntax, diction and conversational habits, with an original sample line for each speaker.',
       `Target length: about ${i.target_words.toLocaleString('en')} words.`,
       json('Plot points', i.plot_points),
       json('Cast', i.cast),

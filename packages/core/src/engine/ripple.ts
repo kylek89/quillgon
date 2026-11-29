@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
+import { sceneCharacterVoices } from '../character-profiles.js';
 import path from 'node:path';
 import type { AgentSuite, ReviseCardInput } from '../agents/contracts.js';
 import { SceneCard } from '../schemas/index.js';
@@ -214,7 +215,7 @@ export class Ripple {
           it.status = 'no_change';
           it.card = { before: card, after: null, justification: out.justification, needs_decision: out.needs_decision };
         } else {
-          const after = SceneCard.parse({ ...out.card, id: it.scene, status: card.status, lock: card.lock });
+          const after = SceneCard.parse({ ...out.card, ...(card.encounter ? { encounter: card.encounter } : {}), id: it.scene, status: card.status, lock: card.lock });
           if (cardHash(after) === cardHash(card)) {
             it.status = 'no_change';
             it.card = { before: card, after: null, justification: out.justification, needs_decision: out.needs_decision };
@@ -269,7 +270,7 @@ export class Ripple {
     for (const it of targets) {
       progress('prose', `Revising prose of ${it.scene} "${it.title}"`);
       const nc = it.card!.after!;
-      const voices = nc.characters.filter((c) => p.characters.has(c)).map((c) => ({ character: c, name: p.characters.get(c)!.bio.name, voice: p.characters.get(c)!.voice }));
+      const voices = sceneCharacterVoices(p, it.scene, [nc.pov, ...nc.characters]);
       try {
         const out = await this.agents.reviseProse({ intent: p.intent, change: this.data.description, old_card: it.card!.before, new_card: nc, old_prose: it.prose.before, voices });
         it.prose.after = out.prose;
