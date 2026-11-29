@@ -21,7 +21,7 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 ## C. Library, editions, and recovery
 
 - [x] QG-EP-003. Assign stable book IDs, register and relocate folders, order and fork books, recover trash, and preview series membership changes.
-- [ ] QG-EP-005. Pin approved text and placement to immutable revisions and preserve original/import/copy identity through edits, renames, archive, and restore.
+- [x] QG-EP-005. Pin approved text and placement to immutable revisions and preserve original/import/copy identity through edits, renames, archive, and restore.
 - [x] QG-EP-004. Snapshot and restore books and series with checksums, retention, diagnostics, and crash recovery. Repair a historical citation while keeping the later draft.
 - [ ] QG-EP-006. Persist runs, individual calls, partial progress and retry state. Recover after restart and announce completion across views.
 - [ ] QG-EP-007. Configure device credentials, provider profiles, probes and task-specific routes, with bounded fallback and portable book references.
@@ -39,7 +39,7 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 
 ## E. Story evidence and series
 
-- [ ] QG-EP-016. Track sourced facts and conflicting beliefs, supersession, and independent A-to-B and B-to-A relationships over time.
+- [x] QG-EP-016. Track sourced facts and conflicting beliefs, supersession, and independent A-to-B and B-to-A relationships over time.
 - [x] QG-EP-017. Separate reading order, occurrence, disclosure, knowledge, and off-page events in the timeline.
 - [ ] QG-EP-018. Reopen historical ripples at their original graph state and retain decision, finding, undo, and restore history.
 - [ ] QG-EP-019. Restrict retrieval by accepted revision, reader/POV knowledge, scope, and permission. Support pin/exclude, lexical fallback and projection repair.
@@ -49,7 +49,7 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 ## F. Editorial, publishing, and delivery
 
 - [ ] QG-EP-022. Save scoped editorial reports and actionable findings, including scenes affected by narration changes. Return to historical findings after correction.
-- [ ] QG-EP-023. Read and export the approved edition to Markdown, DOCX, EPUB and PDF with cover, order and disclosure intact. Enforce intra-scene word cutoffs for reader questions, citations and follow-ups.
+- [x] QG-EP-023. Read and export the approved edition to Markdown, DOCX, EPUB and PDF with cover, order and disclosure intact. Enforce intra-scene word cutoffs for reader questions, citations and follow-ups.
 - [ ] QG-EP-024. Review, scope, retract and restore learned procedures and preferences. Save planning alternatives and editable rationale with explicit writer sharing.
 - [ ] QG-EP-025. Provide passage and reading-copy playback, pause and resume. Verify local dictation, microphone and navigation in the installed app.
 - [ ] QG-EP-028. Manage versioned covers, portraits and reference art with briefs, costs, source entities, selection, archive, and export.
@@ -75,6 +75,8 @@ The fork develops on `fork/implementation` and promotes verified commits to `sta
 GitHub confirmed `stable` as the fork's default branch. The six-commit integration at `f8f93e2` was promoted after [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46222193806) passed.
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
+
+- Windows and Linux passed all four jobs for [publication with long Windows paths](https://github.com/kylek89/quillgon/actions/runs/46225152423) and [story evidence](https://github.com/kylek89/quillgon/actions/runs/46225274495). Both releases reached the stable branch.
 
 - Batch E, sourced beliefs and directed relationships. Docker passed 332 offline tests, both type checks, zero-warning lint and the 96-scene scale check. Chromium recorded a belief, opened its exact approved words and checked first disclosure. A later replacement preserved the conflicting earlier belief and the opposite relationship direction. A Day 4 flashback excluded the change on Day 10. New drafts, minimal rewrites and ripple revisions use the cast and viewpoint at their scene.
 
