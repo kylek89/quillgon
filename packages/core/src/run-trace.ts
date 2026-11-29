@@ -4,7 +4,7 @@ export interface CallContext {
   agent: string; provider: string; model: string; request: unknown; profile?: string; task?: string; fallback?: boolean;
 }
 export interface CallOutcome {
-  model?: string; inputTokens?: number; outputTokens?: number; error?: string;
+  model?: string; inputTokens?: number; outputTokens?: number; cost?: number | null; error?: string;
 }
 interface RunTrace {
   check(): void;

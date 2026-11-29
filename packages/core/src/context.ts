@@ -10,6 +10,7 @@ import { writerClaims } from './story-claims.js';
 import { obligationsForScene } from './obligations.js';
 import { styleRules } from './style-sheet.js';
 import { BUDGET, clip, storySoFar, wordsPerScene } from './scope.js';
+import { writerChoices } from './planning-choices.js';
 
 export function sceneCastDirection(p: Project, scene: string, card: SceneCard, order = profileSceneOrder(p)) {
   const voices = sceneCharacterVoices(p, scene, [card.pov, ...card.characters], order);
@@ -55,7 +56,9 @@ export function writerContext(p: Project, sceneId: string, index: ProjectIndex |
         .similar(`${card.title}\n${card.purpose}\n${card.beats.join('\n')}`, { exclude: [...p.scenes.keys()].filter(id => !allowed.has(id) || id === previous || !samePov(id)), limit: 3 })
         .flatMap(({ scene: id }) => { const body = passage(id); return body ? [{ id, excerpt: excerpt(body, 900) }] : []; })
     : [];
+  const choices = writerChoices(p.dir,sceneId);
   return {
+    ...(choices.length ? { planning_choices: choices } : {}),
     intent: p.intent,
     book: { title: p.book.title, pov_mode: p.book.pov_mode, tense: p.book.tense },
     card,

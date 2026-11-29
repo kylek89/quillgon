@@ -160,8 +160,8 @@ function BookSettings() {
 }
 
 const TIERS = ['frontier', 'mid', 'small', 'reader'] as const;
-const AGENTS = ['interviewer', 'planner', 'writer', 'reviser', 'extractor', 'voice', 'humaniser', 'reader', 'continuity'] as const;
-const AGENT_DEFAULT: Record<string, string> = { interviewer: 'frontier', planner: 'frontier', writer: 'frontier', reviser: 'frontier', extractor: 'mid', voice: 'mid', humaniser: 'mid', reader: 'reader', continuity: 'small' };
+const AGENTS = ['director','interviewer', 'planner', 'writer', 'reviser', 'extractor', 'voice', 'humaniser', 'reader', 'continuity'] as const;
+const AGENT_DEFAULT: Record<string, string> = { director: 'frontier',interviewer: 'frontier', planner: 'frontier', writer: 'frontier', reviser: 'frontier', extractor: 'mid', voice: 'mid', humaniser: 'mid', reader: 'reader', continuity: 'small' };
 
 function ModelSettings() {
   const { project: p } = useApp();

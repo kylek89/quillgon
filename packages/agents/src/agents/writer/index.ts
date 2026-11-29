@@ -40,6 +40,7 @@ export const writer = defineAgent({
         'Author boundaries: ' + i.encounter_settings.boundaries,
       ].join('\n'));
     }
+    if (i.planning_choices?.length) parts.push('## Planning decisions shared by the author\n' + i.planning_choices.join('\n'));
     if (i.facts.length) parts.push(`## Facts in play\n${i.facts.map((f) => `- \`${f.id}\`: ${f.statement}`).join('\n')}`);
     if (i.claims?.length) parts.push('## Facts, beliefs and relationships at this point\nPreserve who holds each belief or feeling and when it changes.\n' + i.claims.join('\n'));
     if (i.timeline_events?.length) parts.push('## Story events available to this viewpoint\n' +

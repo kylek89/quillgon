@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { DirectorInput,DirectorOutput } from './director.js';
+export { DirectorInput,DirectorOutput,DirectorMode } from './director.js';
 import {
   Act,
   CastSketch,
@@ -180,6 +182,7 @@ export type EncounterOptions = z.infer<typeof EncounterOptions>;
 // ------------------------------------------------------------------ writer
 
 export const WriterInput = z.object({
+  planning_choices: z.array(z.string()).optional(),
   intent: Intent,
   book: z.object({ title: z.string(), pov_mode: z.string(), tense: z.string() }),
   card: SceneCard,
@@ -986,6 +989,7 @@ export interface CallInfo {
  * model adapter; tests implement it with recorded or scripted responses.
  */
 export interface AgentSuite {
+  direct(input: DirectorInput): Promise<DirectorOutput>;
   interview(input: InterviewInput): Promise<InterviewOutput>;
   plotPoints(input: PlotPointsInput): Promise<PlotPointsOutput>;
   structures(input: StructureInput): Promise<StructureOutput>;
@@ -1035,6 +1039,7 @@ export interface AgentSuite {
 }
 
 export const Contracts = {
+  director: { input: DirectorInput,output: DirectorOutput },
   interviewer: { input: InterviewInput, output: InterviewOutput },
   planner: {
     plotPoints: { input: PlotPointsInput, output: PlotPointsOutput },

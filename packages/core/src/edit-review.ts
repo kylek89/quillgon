@@ -8,12 +8,15 @@ import { applyFileTransaction, currentFile, type FileChange } from './file-trans
 import { paths } from './project.js';
 import type { GraphStore } from './store.js';
 import { canonical, sha, wordCount } from './util.js';
+import { PassageCitation } from './source-fields.js';
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const integer = z.number().int().nonnegative();
 const label = z.string().trim().min(1).max(300);
+const audit = z.object({ run: z.string(),call: integer,model: z.string(),pov: Id,tense: z.string(),cast: z.array(Id),
+  requestedWords: integer.nullable(),sceneLimit: integer.nullable(),resultWords: integer,sources: z.array(PassageCitation) });
 const portion = z.object({ scene: Id, file: z.uuid(), revision: digest, cardBasis: digest, start: integer, end: integer,
-  original: z.string().max(500000), replacement: z.string().max(500000), reason: z.string().max(4000).default('') });
+  original: z.string().max(500000), replacement: z.string().max(500000), reason: z.string().max(4000).default(''),audit: audit.optional() });
 const provenance = z.object({ run: z.string().max(150).optional(), call: integer.optional(), model: z.string().max(250).optional(),
   cost: z.number().finite().nonnegative().nullable().optional(), source: z.string().max(300).optional() });
 const groupInput = z.object({ title: label, changes: z.array(portion).min(1).max(160) });

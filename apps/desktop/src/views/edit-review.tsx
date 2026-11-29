@@ -83,6 +83,11 @@ export function EditReview({ id }: { id?: string }) {
         {g.changes.map((c,i) => <div key={i} className="stack"><strong>{c.scene} · characters {c.start}–{c.end}</strong>
           <details><summary>Source revision</summary><p className="mono" style={{ overflowWrap: 'anywhere' }}>{c.file} · {c.revision}</p></details>
           <SavedSource citation={{ kind: 'scene',key: c.scene,file: c.file,revision: c.revision,storage: 'draft',start: c.start,end: c.end }} />
+          {c.audit && <details><summary>Direction and sources</summary><p>Viewpoint · {c.audit.pov} · {c.audit.tense} tense</p>
+            <p>Cast · {c.audit.cast.join(', ')}</p><p>{c.audit.resultWords} words in the resulting scene{c.audit.sceneLimit && ' · Limit ' + c.audit.sceneLimit}
+              {c.audit.requestedWords !== null && ' · Requested passage ' + c.audit.requestedWords + ' words'}</p>
+            <Button onClick={() => go('activity',c.audit!.run)}>Call {c.audit.call} · {c.audit.model}</Button>
+            {c.audit.sources.map((s,j) => <SavedSource key={j} citation={s} label={'Read context ' + (j+1)} />)}</details>}
           <div><b>Original · {c.removedWords} words</b><p style={{ whiteSpace: 'pre-wrap' }}>{c.original || 'Insertion point'}</p></div>
           <div><b>Proposed · {c.addedWords} words</b><p style={{ whiteSpace: 'pre-wrap' }}>{c.replacement || 'Remove selected text'}</p></div>{c.reason && <p>{c.reason}</p>}</div>)}
         {g.dependencies.length > 0 && <details><summary>Related scenes</summary><ul>{g.dependencies.map(d => <li key={d.scene+d.reason}>{d.scene} · {d.reason}</li>)}</ul></details>}

@@ -27,6 +27,27 @@ import { cleanDictation, joinToCursor, EMPTY_GUIDE_LADDER, EMPTY_LADDER, enoughF
 const STOP = new Set('nobody somebody someone everyone anyone nothing everything never always about above after again against around because before being below between could every first other their there these thing those through under until where which while whose would should'.split(' '));
 
 export class OfflineSuite implements AgentSuite {
+  async direct(i: Parameters<AgentSuite['direct']>[0]): ReturnType<AgentSuite['direct']> {
+    const terms = i.message.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
+    const candidates = i.sources.flatMap(s => (s.text.match(/[^.!?\n]+[.!?]?/g) ?? []).map(line => ({ slot: s.slot,quote: line.trim().slice(0,280) })))
+      .filter(e => /[\p{L}\p{N}]/u.test(e.quote)).sort((a,b) => terms.filter(t => b.quote.toLowerCase().includes(t)).length - terms.filter(t => a.quote.toLowerCase().includes(t)).length);
+    const evidence = candidates.slice(0,2);
+    const options = i.mode === 'compare' ? ['Reveal the change in dialogue','Let a physical action carry it','Keep the viewpoint uncertain','Delay the answer','Begin with the consequence','Use a private contradiction','Put the choice in public','Return to an earlier promise']
+      .slice(0,i.options).map((label,n) => ({ label,approach: label + (i.target ? ' in ' + i.target.scene : '') + '.',tradeoff: n % 2 ? 'Gives the reader room to infer the change.' : 'Makes the turn immediately legible.' })) : [];
+    let replacement: string | null = null;
+    if (i.target && (i.mode === 'revise' || i.mode === 'continue')) {
+      const literal = /(?:exact words|replace with|write exactly|insert)\s+["“]([^"”]+)["”]/i.exec(i.target.direction + ' ' + i.message)?.[1];
+      const subject = /\bI\b/.test(i.target.before + i.target.passage) ? 'I' : 'They';
+      const start = subject + (i.target.tense === 'past' ? ' waited for the quiet answer' : ' wait for the quiet answer');
+      const words = (literal ?? (i.mode === 'continue' ? start : i.target.passage.replace(/\bvery\s+|\breally\s+/gi,'').trim() || start)).split(/\s+/);
+      const length = literal ? words.length : i.target.words ?? words.length;
+      const extra = 'near the half open door listening for a familiar step'.split(' ');
+      replacement = Array.from({ length },(_,n) => words[n] ?? extra[(n-words.length)%extra.length]).join(' ');
+      if (!literal && replacement === i.target.passage) replacement = /[.!?]$/.test(replacement) ? replacement.slice(0,-1) + '…' : replacement + '.';
+    }
+    return { answer: evidence.length ? 'The selected sources include “' + evidence[0].quote + '”.' : 'No selected passage supplies an answer.',
+      evidence,replacement,options,narration: replacement !== null && i.target ? { pov: i.target.pov,tense: i.target.tense,cast: i.target.cast } : null };
+  }
   // ---------------------------------------------------------------- ghostwriter (life stories)
   // Deterministic stand-ins: an interviewer that files what it can find by pattern and climbs
   // the ladder with stock open questions. Enough to use and test every screen without a model.
@@ -871,7 +892,7 @@ function offlineTellFix(rule: string, text: string, prose: string): { find: stri
 }
 
 /** Test helper: an offline suite where any method can be replaced, recording every call. */
-export const routingTasks = ['interview', 'plotPoints', 'structures', 'cards', 'encounters', 'write', 'voice', 'reviseLines', 'humanise', 'extract', 'reviseCard', 'reviseProse', 'read', 'continuity', 'judge', 'critique', 'sampleTurns', 'diverge', 'expand', 'talk', 'scribe', 'ghostPlan', 'ghostTurn', 'ghostWrap', 'ghostShape', 'ghostDraft', 'ghostRevise', 'interviewee', 'researchPlan', 'researchSearch', 'researchComps', 'researchMaterial'] as const satisfies readonly (keyof AgentSuite)[];
+export const routingTasks = ['direct','interview', 'plotPoints', 'structures', 'cards', 'encounters', 'write', 'voice', 'reviseLines', 'humanise', 'extract', 'reviseCard', 'reviseProse', 'read', 'continuity', 'judge', 'critique', 'sampleTurns', 'diverge', 'expand', 'talk', 'scribe', 'ghostPlan', 'ghostTurn', 'ghostWrap', 'ghostShape', 'ghostDraft', 'ghostRevise', 'interviewee', 'researchPlan', 'researchSearch', 'researchComps', 'researchMaterial'] as const satisfies readonly (keyof AgentSuite)[];
 
 export class ScriptedSuite extends OfflineSuite {
   readonly calls: { method: string; input: unknown }[] = [];

@@ -137,6 +137,7 @@ export function ProseEditor({
 }
 
 export interface EditorApi {
+  range(): { from: number;to: number };
   context(): { before: string; after: string };
   /** Insert at the cursor (replacing a selection); returns a function that swaps the inserted text. */
   insert(text: string): (replacement: string) => void;
@@ -144,6 +145,7 @@ export interface EditorApi {
 
 function editorApi(v: EditorView): EditorApi {
   return {
+    range() { const { from,to } = v.state.selection.main; return { from,to }; },
     context() {
       const { from, to } = v.state.selection.main;
       return { before: v.state.sliceDoc(Math.max(0, from - 1200), from), after: v.state.sliceDoc(to, to + 300) };

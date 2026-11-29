@@ -63,6 +63,7 @@ export const ModelConfig = z.object({
 export type ModelConfig = z.infer<typeof ModelConfig>;
 
 export const AgentName = z.enum([
+  'director',
   'muse',
   'interviewer',
   'planner',
@@ -95,6 +96,7 @@ export const CODEX_MODELS: Record<ModelTier, ModelConfig> = Object.fromEntries(
 ) as Record<ModelTier, ModelConfig>;
 
 export const DEFAULT_AGENT_TIERS: Record<AgentName, ModelTier> = {
+  director: 'frontier',
   muse: 'frontier',
   critic: 'frontier',
   judge: 'frontier',

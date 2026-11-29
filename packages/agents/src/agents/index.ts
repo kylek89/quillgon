@@ -1,4 +1,5 @@
 export { interviewer } from './interviewer/index.js';
+export { director } from './director/index.js';
 export { plannerPlotPoints, plannerStructures, plannerCards, plannerEncounters } from './planner/index.js';
 export { writer } from './writer/index.js';
 export { reviseLines, reviseCard, reviseProse } from './reviser/index.js';

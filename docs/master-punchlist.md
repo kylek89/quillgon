@@ -76,6 +76,8 @@ GitHub confirmed `stable` as the fork's default branch. The six-commit integrati
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
 
+- Batches D and F, original source files and the citation reader. Docker passed 342 offline tests, both type checks, lint, scale and all three browser workflows. Native Windows imported real DOCX and PDF text. A restored book retained original bytes, an older highlighted excerpt, character links and independent chat pins. The guide browser also checked downloading an original after unpinning it. Replacing a research file exposed a Linux filesystem watch failure. The studio now follows the pathname after an atomic replacement. [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46227543962) passed and the release reached stable.
+
 - Grouped edit review reached stable after [Windows and Linux](https://github.com/kylek89/quillgon/actions/runs/46226982134) passed the test and browser jobs.
 
 - The device connection release passed [all four Linux and Windows jobs](https://github.com/kylek89/quillgon/actions/runs/46226601248) and reached stable.

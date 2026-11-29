@@ -5,6 +5,13 @@ import { BackendError, RefusalError, SchemaFailure } from './types.js';
 import { stripInventedNulls } from './schema.js';
 import { localConnection, taskRoute } from './route.js';
 
+function callCost(config: ModelConfig, input: number, output: number, writes = 0, reads = 0, searches = 0) {
+  const rate = config.price_in ?? 0;
+  return config.provider === 'codex' ? 0 : (input * rate + writes * (config.price_cache_write ?? rate * 1.25) +
+    reads * (config.price_cache_read ?? rate * 0.1) + output * (config.price_out ?? 0)) / 1e6 +
+    searches * (config.price_search ?? SEARCH_PRICE[config.provider] ?? 0);
+}
+
 export interface CompleteOptions<T> {
   agent: string;
   tier: ModelTier;
@@ -132,7 +139,9 @@ export class ModelAdapter {
               }
               throw e;
             }
-          }, res => ({ model: res.model, inputTokens: res.inputTokens, outputTokens: res.outputTokens }));
+          }, res => ({ model: res.model, inputTokens: res.inputTokens, outputTokens: res.outputTokens,
+            cost: config.provider !== 'codex' && (config.price_in === undefined || config.price_out === undefined) ? null :
+              callCost(config,res.inputTokens,res.outputTokens,res.cacheWriteTokens,res.cacheReadTokens,res.searches) }));
       } catch (e) {
         if (req.connection || n >= this.retries || !isTransient(e)) throw e;
         const base = Math.min(60_000, this.backoff * 4 ** n);
@@ -222,14 +231,7 @@ export class ModelAdapter {
   }
 
   private log(opts: CompleteOptions<unknown>, config: ModelConfig, model: string, inTok: number, outTok: number, attempts: number, ok: boolean, cacheW = 0, cacheR = 0, error?: string, searches = 0, connection?: RawRequest['connection']) {
-    const pin = config.price_in ?? 0;
-    // Cache prices differ by model (reads are 0.025x to 0.1x input): configurable per tier,
-    // with the common 1.25x write / 0.1x read as the fallback.
-    const pcw = config.price_cache_write ?? pin * 1.25;
-    const pcr = config.price_cache_read ?? pin * 0.1;
-    // Subscription use has no per-token API charge; quota use is still logged.
-    const perSearch = config.price_search ?? SEARCH_PRICE[config.provider] ?? 0;
-    const cost = config.provider === 'codex' ? 0 : (inTok * pin + cacheW * pcw + cacheR * pcr + outTok * (config.price_out ?? 0)) / 1e6 + searches * perSearch;
+    const cost = callCost(config,inTok,outTok,cacheW,cacheR,searches);
     this.onUsage({
       ts: new Date().toISOString(),
       ...(connection ? { profile: connection.id, task: connection.task, fallback: connection.fallback } : {}),

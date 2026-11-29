@@ -26,7 +26,7 @@ import {
   PanelRight,
   MessageSquareText,
 } from 'lucide-react';
-import { del, post, put, runJob } from '../lib/api';
+import { del, get, post, put, runJob } from '../lib/api';
 import { errorMessage, useApp } from '../lib/app';
 import { useUnsavedChanges } from '../lib/unsaved';
 import { useConfirm } from '../components/confirm';
@@ -462,6 +462,17 @@ export function SceneEditor({ id }: { id: string }) {
           )}
           <span className="grow" />
           {!proseLocked && <MicButton dictation={dictation} hint="hold Alt+D" />}
+          {detail.prose && <Button size="sm" variant="ghost" onClick={async () => {
+            const range = editorApi.current?.range();
+            try {
+              await flushProse();
+              const source = await get<{ passage: string;revision: string }>('/edits/source/' + id);
+              if (source.passage !== prose.text.trim().replace(/\r\n/g,'\n')) throw new Error('Save the latest passage before directing it.');
+              const trim = prose.text.length - prose.text.trimStart().length;
+              const offset = (n: number) => Math.min(source.passage.length,Math.max(0,n-trim));
+              go('director','scene--' + id + (range ? ':' + offset(range.from) + ':' + offset(range.to) + ':' + source.revision : ''));
+            } catch (e) { fail('Could not open the passage')(e); }
+          }}>Direct this scene</Button>}
           {detail.prose && !p.life ? (
             <>
               <Button size="sm" variant="ghost" icon={<ScanText />} onClick={readBack} disabled={!!busy} tip="Extract facts from my edit">
