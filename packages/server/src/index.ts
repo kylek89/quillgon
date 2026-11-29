@@ -19,6 +19,7 @@ import { createSuite } from '@quillgon/agents';
 import { projectSnapshot, sceneDetail } from './snapshot.js';
 import { registerEncounterRoutes } from './encounters.js';
 import { registerEditionRoutes } from './edition.js';
+import { registerChronologyRoutes } from './chronology.js';
 import { registerLibraryRoutes, withLibrary } from './library.js';
 import { registerCharacterProfileRoutes } from './character-profiles.js';
 import { coverAvailability, coverImage, CoverOptions, generateCover, listCovers } from './covers.js';
@@ -351,6 +352,7 @@ export class NovelServer {
     const r = this.route.bind(this);
     registerEncounterRoutes(r);
     registerEditionRoutes(r);
+    registerChronologyRoutes(r);
     registerLibraryRoutes(r, bookHome, expandHome);
     registerCharacterProfileRoutes(r);
 

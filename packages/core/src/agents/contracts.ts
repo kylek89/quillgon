@@ -189,6 +189,7 @@ export const WriterInput = z.object({
   recent_cards: z.array(SceneCard),
   encounter_settings: EncounterSettings.optional(),
   character_profiles: z.array(z.object({ character: Id, name: z.string(), details: z.string() })).optional(),
+  timeline_events: z.array(z.object({ description: z.string(), learns_here: z.boolean() })).optional(),
   states: z.array(z.object({ character: Id, name: z.string(), snapshot: StateSnapshot.nullable() })),
   voices: z.array(z.object({ character: Id, name: z.string(), voice: CharacterVoice })),
   threads: z.array(Thread),

@@ -217,7 +217,7 @@ export class Ripple {
           it.status = 'no_change';
           it.card = { before: card, after: null, justification: out.justification, needs_decision: out.needs_decision };
         } else {
-          const after = SceneCard.parse({ ...out.card, ...(card.encounter ? { encounter: card.encounter } : {}), id: it.scene, status: card.status, lock: card.lock });
+          const after = SceneCard.parse({ ...out.card, story_time: card.story_time, ...(card.encounter ? { encounter: card.encounter } : {}), id: it.scene, status: card.status, lock: card.lock });
           if (cardHash(after) === cardHash(card)) {
             it.status = 'no_change';
             it.card = { before: card, after: null, justification: out.justification, needs_decision: out.needs_decision };

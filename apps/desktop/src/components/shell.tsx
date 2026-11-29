@@ -54,6 +54,7 @@ const NAV: NavEntry[] = [
   { view: 'ripple', label: 'Ripple review', icon: Waves, shortcut: '4' },
   { view: 'threads', label: 'Threads', icon: Spline, shortcut: '5' },
   { view: 'characters', label: 'Characters', icon: Users, shortcut: '6' },
+  { view: 'timeline', label: 'Story timeline', icon: CalendarDays, shortcut: '' },
   { view: 'reader', label: 'Reader report', icon: Activity, shortcut: '7' },
   { view: 'covers', label: 'Book covers', icon: BookOpen, shortcut: '8' },
   { view: 'research', label: 'Research', icon: Library, shortcut: '' },

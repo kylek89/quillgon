@@ -6,7 +6,7 @@ import { fixtureEngine } from './helpers.js';
 it('keeps physical, psychological, and dialogue changes attached to the right moment in story time', async () => {
   const { store, engine } = await fixtureEngine();
   // Manuscript order has s01 before s02. The second scene is a flashback.
-  store.saveTimeline({ events: ['s02', 's01', 's03'].map((s, i) => ({ id: 'event-' + s, when: 'day-0' + (i + 1), description: s, scenes: [s] })) });
+  store.saveTimeline({ events: ['s02', 's01', 's03'].map((s, i) => ({ id: 'event-' + s, when: 'day-0' + (i + 1), description: s, scenes: [s], placement: { occurs_in: s, disclosed_in: s } })) });
   const [actor, other] = [...store.project.characters.keys()];
   const set = (id: string, scene: string | undefined, traits: TraitValues, reason = '') =>
     saveCharacterProfile(store, id, scene, { basis: characterProfile(store.project, id, scene).basis, traits, reason });

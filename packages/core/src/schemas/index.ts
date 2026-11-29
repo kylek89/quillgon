@@ -364,8 +364,16 @@ export type Certainty = z.infer<typeof Certainty>;
 export const KeyMoment = z.enum(['high', 'low', 'turning', 'earliest', 'wisdom']);
 export type KeyMoment = z.infer<typeof KeyMoment>;
 
+export const StoryRange = z.object({ start: z.string().trim().min(1).max(100), end: z.string().trim().max(100).optional() });
+export const EventPlacement = z.object({
+  occurs_in: Id.nullable(), disclosed_in: Id.nullable(),
+  learned_in: z.record(Id, Id).default({}), until: z.string().trim().max(100).optional(),
+  evidence: z.object({ scene: Id, revision: z.string().regex(/^[0-9a-f]{64}$/) }).optional(),
+});
+
 export const TimelineEvent = z.object({
   id: Id,
+  placement: EventPlacement.optional(),
   /** Sortable story-world time, e.g. "1926-03-14T21:00" or "d03-evening". */
   when: z.string(),
   description: z.string(),
@@ -424,6 +432,7 @@ export const Mention = z.object({ character: Id, fact: Id });
 export type Mention = z.infer<typeof Mention>;
 
 export const SceneCard = z.object({
+  story_time: StoryRange.optional(),
   encounter: EncounterPlan.optional(),
   id: Id,
   title: z.string().default(''),

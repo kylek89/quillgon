@@ -18,6 +18,7 @@ import { Sessions } from './views/sessions';
 import { Shaping } from './views/shaping';
 import { RevisionReview } from './views/revision';
 import { TimelineView } from './views/timeline';
+import { StoryTimeline } from './views/story-timeline';
 import { NotebookView } from './views/notebook';
 import { ShareView } from './views/share';
 import { ResearchView } from './views/research';
@@ -71,7 +72,7 @@ function Shell() {
       case 'covers':
         return <Covers key={project.dir} />;
       case 'timeline':
-        return project.life ? <TimelineView /> : <Dashboard />;
+        return project.life ? <TimelineView /> : <StoryTimeline key={project.dir} />;
       case 'notebook':
         return project.life ? <NotebookView /> : <Dashboard />;
       case 'share':

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { characterFields, CharacterChange, starterVoice, TraitValues, type Trait } from './character-fields.js';
-import { paths, sceneOrder, type CharacterEntry, type Project } from './project.js';
+import { paths, type CharacterEntry, type Project } from './project.js';
+import { storyChronology } from './chronology.js';
 import type { CharacterVoice } from './schemas/index.js';
 import type { GraphStore } from './store.js';
 import { hashValue } from './util.js';
@@ -21,16 +22,7 @@ function baseline(character: CharacterEntry, fiction: boolean): TraitValues {
 }
 
 export function profileSceneOrder(p: Project) {
-  const order = sceneOrder(p);
-  const when = new Map<string, string>();
-  for (const event of p.timeline.events) for (const id of event.scenes) {
-    if (event.when && (!when.has(id) || event.when < when.get(id)!)) when.set(id, event.when);
-  }
-  // Preserve the slots of undated scenes. Sort linked scenes by explicit story time,
-  // retaining manuscript order for ties so flashbacks recover the entering character.
-  const dated = order.filter(id => when.has(id)).sort((a, b) => when.get(a)!.localeCompare(when.get(b)!));
-  let index = 0;
-  return order.map(id => when.has(id) ? dated[index++] : id);
+  return storyChronology(p);
 }
 
 function effective(character: CharacterEntry, initial: TraitValues, order: string[], scene: string) {

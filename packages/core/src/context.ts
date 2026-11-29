@@ -3,6 +3,8 @@ import { sceneOrder, stateBefore } from './project.js';
 import type { ProjectIndex } from './index-db.js';
 import type { WriterInput } from './agents/contracts.js';
 import { profileSceneOrder, sceneCharacterDescriptions, sceneCharacterVoices } from './character-profiles.js';
+import { approvedEdition, readApprovedRevision } from './edition.js';
+import { storyLedger } from './chronology.js';
 import { obligationsForScene } from './obligations.js';
 import { styleRules } from './style-sheet.js';
 import { BUDGET, clip, storySoFar, wordsPerScene } from './scope.js';
@@ -17,25 +19,34 @@ export function writerContext(p: Project, sceneId: string, index: ProjectIndex |
   const scene = p.scenes.get(sceneId);
   if (!scene) throw new Error(`unknown scene "${sceneId}"`);
   const card = scene.card;
-  const prev = idx > 0 ? p.scenes.get(order[idx - 1]) : null;
-  const recent = order.slice(Math.max(0, idx - 3), idx).map((id) => p.scenes.get(id)!.card);
+  const storyOrder = profileSceneOrder(p);
+  const priorWorld = new Set(storyOrder.slice(0, storyOrder.indexOf(sceneId)));
+  const priorReading = order.slice(0, Math.max(0, idx));
+  const eligible = priorReading.filter(id => priorWorld.has(id));
+  const allowed = new Set(eligible);
+  const flashback = eligible.length < priorReading.length;
+  const samePov = (id: string) => p.book.pov_mode === 'third-omniscient' || p.scenes.get(id)?.card.pov === card.pov;
+  const previous = flashback ? storyOrder.filter(id => allowed.has(id) && samePov(id)).at(-1) : eligible.at(-1);
+  const recent = eligible.slice(-3).map(id => p.scenes.get(id)!.card);
+  const edition = approvedEdition(p.dir);
+  const passage = (id: string) => edition.accepted[id] ? readApprovedRevision(p.dir, edition.accepted[id].revision).passage : p.scenes.get(id)?.prose?.body;
   const states = card.characters.map((c) => ({
     character: c,
     name: p.characters.get(c)?.bio.name ?? c,
-    snapshot: stateBefore(p, c, sceneId, order)?.snapshot ?? null,
+    snapshot: stateBefore(p, c, sceneId, storyOrder)?.snapshot ?? null,
   }));
-  const storyOrder = profileSceneOrder(p);
   const voices = sceneCharacterVoices(p, sceneId, [card.pov, ...card.characters], storyOrder);
   const descriptions = sceneCharacterDescriptions(p, sceneId, card.characters, card.pov, storyOrder);
+  const timeline = p.timeline.events.some(e => e.placement) ? storyLedger(p, sceneId, card.pov).events
+    .filter(e => e.placement && e.disclosed && (e.occurred || e.overlaps) && (e.known || p.book.pov_mode === 'third-omniscient'))
+    .slice(-6).map(e => ({ description: clip(e.description, 220), learns_here: e.placement?.learned_in[card.pov] === sceneId })) : [];
   const threads = card.threads_touched.map((t) => p.threads.get(t)).filter((t) => !!t);
   const factIds = new Set([...card.reveals, ...card.mentions.map((m) => m.fact), ...states.flatMap((s) => s.snapshot?.knows ?? [])]);
   const facts = p.factGlossary.facts.filter((f) => factIds.has(f.id));
   const similar = index
     ? index
-        .similar(`${card.title}\n${card.purpose}\n${card.beats.join('\n')}`, { exclude: [sceneId, order[idx - 1] ?? ''], limit: 3 })
-        .map((r) => p.scenes.get(r.scene))
-        .filter((s) => s?.prose)
-        .map((s) => ({ id: s!.id, excerpt: excerpt(s!.prose!.body, 900) }))
+        .similar(`${card.title}\n${card.purpose}\n${card.beats.join('\n')}`, { exclude: [...p.scenes.keys()].filter(id => !allowed.has(id) || id === previous || !samePov(id)), limit: 3 })
+        .flatMap(({ scene: id }) => { const body = passage(id); return body ? [{ id, excerpt: excerpt(body, 900) }] : []; })
     : [];
   return {
     intent: p.intent,
@@ -43,12 +54,13 @@ export function writerContext(p: Project, sceneId: string, index: ProjectIndex |
     card,
     ...(card.encounter && p.book.kind === 'novel' && p.book.encounter_planner?.enabled
       ? { encounter_settings: p.book.encounter_planner } : {}),
-    previous_prose: prev?.prose?.body ?? null,
-    story_so_far: storySoFar(p, sceneId),
+    previous_prose: previous ? passage(previous) ?? null : null,
+    story_so_far: storySoFar(p, sceneId, BUDGET.storySoFar, flashback ? allowed : undefined),
     recent_cards: recent,
     states,
     voices,
     ...(descriptions.length ? { character_profiles: descriptions } : {}),
+    ...(timeline.length ? { timeline_events: timeline } : {}),
     threads,
     facts,
     style_samples: clip(p.style.samples, BUDGET.styleSamples),

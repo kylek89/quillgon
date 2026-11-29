@@ -17,7 +17,7 @@ export const writer = defineAgent({
         '## Scene card',
         `- POV: ${c.pov}`,
         `- Where: ${c.location}`,
-        `- When: ${c.time}`,
+        `- When: ${c.story_time ? [c.story_time.start, c.story_time.end].filter(Boolean).join(' – ') : c.time}`,
         `- Purpose: ${c.purpose}`,
         `- Characters present: ${c.characters.join(', ')}`,
         `- Reveals (exactly these): ${c.reveals.join(', ') || 'nothing new'}`,
@@ -41,6 +41,8 @@ export const writer = defineAgent({
       ].join('\n'));
     }
     if (i.facts.length) parts.push(`## Facts in play\n${i.facts.map((f) => `- \`${f.id}\`: ${f.statement}`).join('\n')}`);
+    if (i.timeline_events?.length) parts.push('## Story events available to this viewpoint\n' +
+      i.timeline_events.map(e => (e.learns_here ? 'Learned during this scene: ' : 'Already known: ') + e.description).join('\n'));
     parts.push(
       `## Where everyone stands as the scene opens\n${i.states
         .map((s) =>
