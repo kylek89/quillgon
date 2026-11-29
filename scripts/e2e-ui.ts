@@ -357,7 +357,8 @@ try {
   await page.getByRole('button',{ name: 'Passage notes',exact: true }).click();
   const annotations = page.getByRole('dialog',{ name: 'Passage notes and authorship' });
   const selection = annotations.getByLabel('Select words to annotate');
-  await selection.focus(); await selection.press('Control+Home'); await selection.press('Control+Shift+ArrowRight');
+  await selection.click(); await selection.press('Control+Home'); await selection.press('Shift+ArrowRight'); await selection.press('Shift+ArrowRight');
+  await annotations.locator('blockquote').first().waitFor();
   await annotations.getByLabel('Passage note',{ exact: true }).fill('Check the first word.');
   await annotations.getByRole('button',{ name: 'Save passage note' }).click();
   await annotations.getByRole('button',{ name: 'Resolve note' }).click();

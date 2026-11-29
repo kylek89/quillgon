@@ -13,7 +13,11 @@ export function PassageNotes({ scene,selection,onClose }: { scene: string;select
     return () => { live = false; }; },[url]);
   async function act(work: () => Promise<View>) { setBusy(true);setError('');try { setView(await work()); } catch(e) { setError((e as Error).message); } finally { setBusy(false); } }
   return <Dialog title="Passage notes and authorship" onClose={onClose} wide>{view && <fieldset className="stack" disabled={busy}>
-    <Field label="Select words to annotate"><textarea className="textarea" rows={7} value={view.text} readOnly onSelect={e => setRange({ from: e.currentTarget.selectionStart,to: e.currentTarget.selectionEnd })} /></Field>
+    <Field label="Select words to annotate"><textarea className="textarea" rows={7} value={view.text} readOnly onSelect={e => {
+      const { selectionStart: from,selectionEnd: to } = e.currentTarget;
+      if (to > from) setRange({ from,to });
+    }} onKeyUp={e => { if (e.currentTarget.selectionEnd > e.currentTarget.selectionStart) setRange({ from: e.currentTarget.selectionStart,to: e.currentTarget.selectionEnd }); }}
+    onMouseUp={e => { if (e.currentTarget.selectionEnd > e.currentTarget.selectionStart) setRange({ from: e.currentTarget.selectionStart,to: e.currentTarget.selectionEnd }); }} /></Field>
     {range.to > range.from && <blockquote>{view.text.slice(range.from,range.to)}</blockquote>}
     <Field label="Passage note"><textarea className="textarea" value={text} onChange={e => setText(e.target.value)} /></Field>
     <div><Button disabled={!text.trim() || range.to <= range.from} onClick={() => act(async () => {
