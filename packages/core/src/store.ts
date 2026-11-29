@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { pinApprovedPassage } from './edition.js';
 import { applyFileTransaction, currentFile, recoverFileTransactions, type FileChange } from './file-transaction.js';
 import { draftRevision, recordSceneVersion, sceneIdentity, type SceneIdentity } from './scene-versions.js';
+import { changedProfileReviews } from './character-profiles.js';
 import { ProfileHistory } from './character-fields.js';
 import type { AuthorshipKind } from './authorship.js';
 import path from 'node:path';
@@ -35,6 +36,7 @@ import {
   Timeline,
 } from './schemas/index.js';
 import {
+  type CharacterEntry,
   loadProject,
   parsers,
   parseOrThrow,
@@ -53,7 +55,7 @@ import { ProjectIndex } from './index-db.js';
 import { DirtyTreeError, Repo } from './git.js';
 import { cardHash, proseHash, projectSync, sceneSync } from './sync.js';
 import { parseBannedPatterns } from './style.js';
-import { fromYaml, timestamp, toYaml, wordCount } from './util.js';
+import { fromYaml, hashValue, timestamp, toYaml, wordCount } from './util.js';
 
 const UPLOAD_NAME = /^[a-z0-9][a-z0-9-]{0,80}\.(md|txt)$/;
 const MAX_UPLOAD = 2_000_000;
@@ -274,21 +276,65 @@ export class GraphStore {
     const prev = this.project.characters.get(bio.id);
     const voice = parseOrThrow(CharacterVoice, value.voice ?? prev?.voice ?? {}, paths.voice(bio.id));
     const state = parseOrThrow(CharacterState, value.state ?? prev?.state ?? {}, paths.state(bio.id));
-    this.write(paths.bio(bio.id), serialise.bio(bio));
-    this.write(paths.voice(bio.id), serialise.voice(voice));
-    this.write(paths.state(bio.id), toYaml(state));
-    this.project.characters.set(bio.id, { id: bio.id, bio, voice, state, development: prev?.development ?? {} });
-    this.after(`character:${bio.id}`);
-    return this.project.characters.get(bio.id)!;
+    const next = { id:bio.id, bio, voice, state, development:prev?.development ?? {}, reviews:prev?.reviews };
+    this.saveProfileChange(next, [[paths.bio(bio.id), serialise.bio(bio)], [paths.voice(bio.id), serialise.voice(voice)], [paths.state(bio.id), toYaml(state)]]);
+    return next;
   }
 
   saveCharacterDevelopment(id: string, input: unknown) {
     const character = this.project.characters.get(id);
     if (!character) throw new Error('Unknown character ' + id);
-    const history = ProfileHistory.parse(input);
-    this.write(paths.development(id), toYaml(history), true);
-    character.development = history;
-    this.after('character:' + id);
+    const development = ProfileHistory.parse(input);
+    this.saveProfileChange({ ...character, development }, [[paths.development(id), toYaml(development)]]);
+  }
+
+  private saveProfileChange(next: CharacterEntry, entries: [string,string][]) {
+    const reviews = changedProfileReviews(this.project, next);
+    if (hashValue(reviews) !== hashValue(next.reviews ?? {})) entries.push([paths.profileReviews(next.id),toYaml(reviews)]);
+    const files = entries.map(([file,after]) => ({ file, before:currentFile(this.dir,file), after })).filter(f => f.before !== f.after);
+    if (files.length) applyFileTransaction(this.dir,files);
+    for (const {file} of files) this.dirty.set(file,++this.writeSeq);
+    next.reviews = reviews;
+    this.project.characters.set(next.id,next);
+    this.after('character:' + next.id);
+  }
+
+  profileReviewFiles(id: string) {
+    const file = paths.profileReviews(id);
+    return this.dirty.has(file) ? [file] : [];
+  }
+
+  sceneProfileReview(id: string) {
+    const entry = this.scene(id);
+    if (!entry.prose?.body) return null;
+    const cast = [...new Set([entry.card.pov,...entry.card.characters])];
+    const pending = cast.flatMap(person => {
+      const character = this.project.characters.get(person), review = character?.reviews?.[id];
+      return character && review ? [{id:person,name:character.bio.name,review}] : [];
+    });
+    return pending.length ? {
+      characters:pending.map(({id,name}) => ({id,name})),
+      basis:hashValue([pending,cardHash(entry.card),proseHash(entry.prose.body)]),
+    } : null;
+  }
+
+  async acknowledgeProfileReview(scene: string, basis: string) {
+    const review = this.sceneProfileReview(scene);
+    if (!review || review.basis !== basis) throw new Error('The passage or character changed. Reopen the review.');
+    const changes = review.characters.map(({id}) => {
+      const character = this.project.characters.get(id)!;
+      const reviews = { ...character.reviews };
+      delete reviews[scene];
+      const file = paths.profileReviews(id);
+      return { character, reviews, change:{file, before:currentFile(this.dir,file), after:toYaml(reviews)} };
+    });
+    applyFileTransaction(this.dir, changes.map(c => c.change));
+    for (const {character,reviews,change} of changes) {
+      character.reviews = reviews;
+      this.dirty.set(change.file,++this.writeSeq);
+    }
+    this.after('scene:' + scene);
+    await this.commit('Reviewed character direction in ' + scene,{files:changes.map(c => c.change.file)});
   }
 
   saveCharacterState(id: string, value: unknown) {

@@ -1,3 +1,4 @@
+import { sceneLimitsPrompt } from '../scene-limits.js';
 import { HumaniseInput, LineEditOutput } from '@quillgon/core';
 import { defineAgent, json } from '../define.js';
 
@@ -9,6 +10,7 @@ export const humaniser = defineAgent({
   maxTokens: 16000,
   render: (i) =>
     [
+      sceneLimitsPrompt(i.limits),
       i.mode === 'true' ? '## mode: true\nA true book: only cut or reword. Never add a detail, a feeling, a name or a figure; never touch quoted words or [TK: …] gaps.' : '',
       i.skill ? `## The author's humaniser instructions (these win)\n${i.skill}` : '',
       i.style_rules.length ? `## Style sheet\n${i.style_rules.map((r) => `- ${r}`).join('\n')}` : '',

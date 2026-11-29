@@ -1,3 +1,4 @@
+import { sceneLimitsPrompt } from '../scene-limits.js';
 import { ProseOutput, ReviseCardInput, ReviseCardOutput, ReviseLinesInput, ReviseProseInput } from '@quillgon/core';
 import { defineAgent, json } from '../define.js';
 
@@ -6,7 +7,7 @@ export const reviseLines = defineAgent({
   task: 'revise-lines',
   input: ReviseLinesInput,
   output: ProseOutput,
-  render: (i) => [`# Job: revise flagged lines only`, json('Flags', i.flags), `## Prose\n${i.prose}`].join('\n\n'),
+  render: (i) => [`# Job: revise flagged lines only`, sceneLimitsPrompt(i.limits), json('Flags', i.flags), `## Prose\n${i.prose}`].join('\n\n'),
 });
 
 export const reviseCard = defineAgent({
@@ -19,6 +20,7 @@ export const reviseCard = defineAgent({
       '# Job: revise a scene card after an upstream change',
       `## The change\n${i.change}`,
       `## Why this scene was flagged\n${i.reasons.map((r) => `- ${r}`).join('\n')}`,
+      sceneLimitsPrompt(i.limits),
       json('Current card', i.card),
       json('What each character present knows as the scene opens', i.states_before),
       json('Fact glossary', i.facts),
@@ -39,9 +41,8 @@ export const reviseProse = defineAgent({
       `## The upstream change\n${i.change}`,
       json('Old card', i.old_card),
       json('New card', i.new_card),
-      json('Dialogue direction by speaker', i.voices),
-      ...(i.character_profiles ? [json('Character details at this scene', i.character_profiles)] : []),
-      ...(i.claims ? [json('Viewpoint facts, beliefs and relationships', i.claims)] : []),
+      sceneLimitsPrompt(i),
+      json('Facts in play', i.facts ?? []),
       `## Old prose\n${i.old_prose}`,
     ].join('\n\n'),
 });

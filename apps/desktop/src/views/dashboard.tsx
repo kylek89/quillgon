@@ -120,6 +120,8 @@ export function Dashboard() {
     const queued = p.life.questions.filter((q) => q.status === 'queued' && !q.ask).length;
     if (queued) attention.push({ icon: <Mic size={16} style={{ color: 'var(--accent)' }} />, title: `${plural(queued, 'question')} for your next session`, sub: p.life.questions.find((q) => q.status === 'queued' && !q.ask)?.text ?? '', onClick: () => go('sessions') });
   }
+  for (const s of p.scenes.filter(s => s.characterReview))
+    attention.push({ icon: <FileWarning size={16} />, title: s.card.title || s.id, sub: 'Review character changes · ' + s.characterReview!.characters.map(c => c.name).join(', '), onClick: () => go('scene', s.id) });
   for (const s of p.scenes.filter((s) => s.sync === 'conflict' || (!p.life && (s.sync === 'card_ahead' || s.sync === 'prose_ahead'))))
     attention.push({ icon: <FileWarning size={16} style={{ color: s.sync === 'conflict' ? 'var(--danger)' : 'var(--warning)' }} />, title: `${s.id} ${s.card.title}`, sub: s.sync === 'prose_ahead' ? 'Your edits have not been read back into the story' : s.sync === 'card_ahead' ? 'The card changed after the prose was written' : 'Card and prose both changed', onClick: () => go('scene', s.id), badge: <SyncBadge state={s.sync} compact /> });
   for (const s of p.scenes.filter((s) => s.contradictions.length))

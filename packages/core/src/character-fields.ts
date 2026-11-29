@@ -99,3 +99,6 @@ export function voiceAuditions(id: string,scene: string) {
       subtext: 'Ask a question while admitting what is at stake.',sample_lines: 'I came for ' + subject + '—well, I wanted to see if you remembered.' } },
   ];
 }
+
+export const ProfileReviews = z.record(z.string(), z.object({ original: z.string(), current: z.string() }));
+export type ProfileReviews = z.infer<typeof ProfileReviews>;

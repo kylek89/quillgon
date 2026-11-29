@@ -5,6 +5,8 @@ import {
   Act,
   CastSketch,
   EncounterSettings,
+  EncounterKind,
+  IntimacyForecast,
   CharacterBio,
   CharacterVoice,
   Fact,
@@ -108,6 +110,7 @@ export const StructureAlternative = z.object({
 export type StructureAlternative = z.infer<typeof StructureAlternative>;
 
 export const StructureInput = z.object({
+  encounter_settings: EncounterSettings.optional(),
   intent: Intent,
   plot_points: z.array(PlotPoint),
   cast: z.array(CastMember),
@@ -125,6 +128,7 @@ export type StructureOutput = z.infer<typeof StructureOutput>;
 // ------------------------------------------------------------------ planner: scene cards
 
 export const CardsInput = z.object({
+  intimacy: z.object({ forecast:IntimacyForecast, settings:EncounterSettings }).optional(),
   intent: Intent,
   chapter: z.object({ id: Id, title: z.string(), summary: z.string(), scene_count: z.number() }),
   first_scene_number: z.number().int(),
@@ -150,6 +154,7 @@ export const CardsOutput = z.object({
         label: z.string(),
         kind: z.enum(['obvious', 'unexpected']),
         rationale: z.string(),
+        forecast_scene: Id.optional(),
         cards: z.array(CardDraft).min(1),
         new_facts: z.array(z.object({ id: Id, statement: z.string() })).default([]),
         new_locations: z.array(z.object({ id: Id, name: z.string(), description: z.string().default('') })).default([]),
@@ -166,6 +171,7 @@ export const CardsOutput = z.object({
 export type CardsOutput = z.infer<typeof CardsOutput>;
 
 export const EncounterInput = z.object({
+  kind: EncounterKind.optional(),
   chapter: z.object({ id: Id, title: z.string(), summary: z.string() }),
   existing_scenes: z.array(z.object({ title: z.string(), outcome: z.string() })),
   previous: z.string(),
@@ -246,7 +252,15 @@ export type VoiceOutput = z.infer<typeof VoiceOutput>;
 
 // ------------------------------------------------------------------ reviser
 
+export const SceneLimits = WriterInput.pick({
+  encounter_settings: true, timeline_events: true, claims: true, context_sources: true, character_profiles: true,
+}).extend({ starting_passage: z.string().optional(), starting_facts: z.string().optional(), hard_rules: Intent.shape.hard_rules.optional() });
+const LineEditLimits = SceneLimits.extend({
+  states: WriterInput.shape.states.optional(), voices: WriterInput.shape.voices.optional(),
+  encounter_plan: SceneCard.shape.encounter,
+});
 export const ReviseLinesInput = z.object({
+  limits: LineEditLimits.optional(),
   prose: z.string(),
   flags: z.array(z.object({ text: z.string(), reason: z.string(), suggestion: z.string().nullable() })),
 });
@@ -256,6 +270,7 @@ export const ProseOutput = z.object({ prose: z.string().min(1), summary: z.strin
 export type ProseOutput = z.infer<typeof ProseOutput>;
 
 export const ReviseCardInput = z.object({
+  limits: SceneLimits.optional(),
   intent: Intent,
   change: z.string(),
   reasons: z.array(z.string()),
@@ -281,13 +296,17 @@ export const ReviseProseInput = z.object({
   old_card: SceneCard,
   new_card: SceneCard,
   old_prose: z.string(),
-  ...WriterInput.pick({ voices: true, character_profiles: true, claims: true }).shape,
+  voices: WriterInput.shape.voices,
+  states: WriterInput.shape.states.optional(),
+  facts: WriterInput.shape.facts.optional(),
+  ...SceneLimits.shape,
 });
 export type ReviseProseInput = z.infer<typeof ReviseProseInput>;
 
 // ------------------------------------------------------------------ humaniser
 
 export const HumaniseInput = z.object({
+  limits: LineEditLimits.optional(),
   prose: z.string(),
   skill: z.string(),
   banned_hits: z.array(z.object({ text: z.string(), rule: z.string() })).default([]),
@@ -336,6 +355,8 @@ export type LineEditOutput = z.infer<typeof LineEditOutput>;
 // ------------------------------------------------------------------ extractor
 
 export const ExtractInput = z.object({
+  ...SceneLimits.shape,
+  voices: WriterInput.shape.voices.optional(),
   card: SceneCard,
   prose: z.string(),
   characters: z.array(z.object({ id: Id, name: z.string(), aliases: z.array(z.string()) })),

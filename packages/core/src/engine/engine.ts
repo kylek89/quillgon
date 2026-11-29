@@ -15,7 +15,7 @@ import { Research, type ResearchNet } from './research.js';
 import { critiquePlan, critiqueAlternatives, predictability } from './critics.js';
 import { runStyleCheck } from '../style-report.js';
 import type { StructureAlternative } from '../agents/contracts.js';
-import { sceneOrder } from '../project.js';
+import { storyChronology } from '../chronology.js';
 import type { StateSnapshot } from '../schemas/index.js';
 import { uniq } from '../util.js';
 
@@ -57,7 +57,7 @@ export class Engine {
   /**
    * Edit a character's state at the end of a scene. Knowledge carries forward, so a fact
    * removed (or added) here is removed from (or added to) later snapshots until a scene
-   * whose card teaches (or makes them forget) it. Returns the change, ready for a ripple.
+   * that establishes a different state. Returns the change, ready for a ripple.
    */
   editState(character: string, scene: string, next: StateSnapshot): Change {
     const ch = this.store.project.characters.get(character);
@@ -65,20 +65,20 @@ export class Engine {
     const before = ch.state[scene] ? structuredClone(ch.state[scene]) : null;
     const removed = (before?.knows ?? []).filter((f) => !next.knows.includes(f));
     const added = next.knows.filter((f) => !(before?.knows ?? []).includes(f));
-    const state = { ...structuredClone(ch.state), [scene]: next };
-    const order = sceneOrder(this.store.project);
-    const teaches = (sid: string, f: string) => {
-      const c = this.store.project.scenes.get(sid)?.card;
-      return !!c && (c.deltas.some((d) => d.character === character && d.learns.includes(f)) || (c.reveals.includes(f) && c.characters.includes(character)));
-    };
-    const forgets = (sid: string, f: string) => !!this.store.project.scenes.get(sid)?.card.deltas.some((d) => d.character === character && d.forgets.includes(f));
+    const state = { ...structuredClone(ch.state), [scene]: { ...next, author_set:true as const } };
+    const order = storyChronology(this.store.project);
     const open = { removed: new Set(removed), added: new Set(added) };
+    let prior = before;
     for (const sid of order.slice(order.indexOf(scene) + 1)) {
-      for (const f of [...open.removed]) if (teaches(sid, f)) open.removed.delete(f);
-      for (const f of [...open.added]) if (forgets(sid, f)) open.added.delete(f);
-      const snap = state[sid];
-      if (!snap) continue;
-      state[sid] = { ...snap, knows: uniq([...snap.knows.filter((f) => !open.removed.has(f)), ...open.added]) };
+      const entry = this.store.project.scenes.get(sid);
+      const original = ch.state[sid];
+      if (!original || (!entry?.facts && !original.author_set)) continue;
+      const learned = entry?.facts?.facts.filter(f => f.subject === character && f.predicate === 'knows') ?? [];
+      for (const f of open.removed) if (learned.some(x => x.object === f) ||
+        (original.knows.includes(f) && !prior?.knows.includes(f))) open.removed.delete(f);
+      for (const f of open.added) if (prior?.knows.includes(f) && !original.knows.includes(f)) open.added.delete(f);
+      prior = original;
+      state[sid] = { ...original, knows: uniq([...original.knows.filter((f) => !open.removed.has(f)), ...open.added]) };
     }
     this.store.saveCharacterState(character, state);
     return { kind: 'state', character, scene, before, after: next };

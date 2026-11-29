@@ -2,7 +2,7 @@ import { sceneNarration } from './project.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { Id, SceneCard } from './schemas/index.js';
+import { EncounterKind, Id, SceneCard } from './schemas/index.js';
 import type { Project } from './project.js';
 import { storyStart } from './story-start.js';
 import { StoryStartReceipt } from './story-start-fields.js';
@@ -12,7 +12,7 @@ import { sceneIdentity } from './scene-versions.js';
 
 const RevisionId = z.string().regex(/^[0-9a-f]{64}$/);
 const ChapterRecord = z.object({ act: Id, actTitle: z.string(), id: Id, title: z.string(), scenes: z.array(Id) });
-const Receipt = z.object({ revision: RevisionId, title: z.string(), encounterPurpose: z.string().nullable(), approvedAt: z.iso.datetime().optional(), file: z.uuid().optional() });
+const Receipt = z.object({ revision: RevisionId, title: z.string(), encounterPurpose: z.string().nullable(), encounterKind: EncounterKind.optional(), approvedAt: z.iso.datetime().optional(), file: z.uuid().optional() });
 const Edition = z.object({
   version: z.literal(1), chapters: z.array(ChapterRecord), accepted: z.record(Id, Receipt),
 });
@@ -104,7 +104,7 @@ export function pinApprovedPassage(p: Project, id: string, write: (file: string,
   else write(file, JSON.stringify(record, null, 2) + '\n');
   const prior = edition.accepted[id];
   const identity = sceneIdentity(p.dir, id);
-  edition.accepted[id] = { revision, title: record.card.title, encounterPurpose: record.card.encounter?.purpose ?? null,
+  edition.accepted[id] = { revision, title: record.card.title, encounterPurpose: record.card.encounter?.purpose ?? null, encounterKind:record.card.encounter?.kind,
     ...(identity ? { file: identity.file } : {}),
     approvedAt: (prior?.revision === revision && prior.approvedAt) || new Date().toISOString() };
   preserve();

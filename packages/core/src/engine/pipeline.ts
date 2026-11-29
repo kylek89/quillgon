@@ -11,15 +11,14 @@ import type {
   StructureAlternative,
   StructureOutput,
 } from '../agents/contracts.js';
-import { Intent, isLifeBook, SceneCard, type PipelineStage, type StateSnapshot } from '../schemas/index.js';
+import { chapterForecast, IntimacyForecast, Intent, isLifeBook, SceneCard, type PipelineStage } from '../schemas/index.js';
 import type { GraphStore } from '../store.js';
 import { paths, sceneOrder } from '../project.js';
 import { canGenerate, cardHash, sceneSync } from '../sync.js';
-import { sceneCastDirection, writerContext } from '../context.js';
-import { writerRetrieval } from '../retrieval.js';
+import { writingContext, revisionContext } from '../retrieval.js';
 import { useProcedures } from '../procedures.js';
 import { relevantFacts, unrevealedFacts, wordsPerScene } from '../scope.js';
-import { fromYaml, hashValue, slugify, uniq } from '../util.js';
+import { fromYaml, hashValue, slugify } from '../util.js';
 import { runStylePasses, type Progress, type StylePassReport } from './style-passes.js';
 import { truthGuard } from './truth.js';
 import { resolveObligationScenes } from '../obligations.js';
@@ -212,6 +211,7 @@ export class Pipeline {
       intent: this.p.intent,
       plot_points: [...this.p.plotPoints.values()],
       cast,
+      encounter_settings: this.p.book.encounter_planner?.enabled ? this.p.book.encounter_planner : undefined,
       target_words: this.p.book.target_words,
       avoid: previous.map((a) => `${a.label}: ${a.rationale}`),
     });
@@ -221,10 +221,15 @@ export class Pipeline {
     return merged;
   }
 
-  async pickStructure(index: number): Promise<StructureAlternative> {
+  async pickStructure(index: number, overrides: Record<string, IntimacyForecast> = {}): Promise<StructureAlternative> {
     const alts = this.proposals.get<StructureOutput>('structures');
     const alt = alts?.alternatives[index];
     if (!alt) throw new Error(`no structure alternative #${index}`);
+    const chapters = alt.acts.flatMap(a => a.chapters);
+    for (const [id,value] of Object.entries(overrides)) {
+      if (!chapters.some(c => c.id === id)) throw new Error('Unknown chapter forecast.');
+      IntimacyForecast.parse(value);
+    }
     for (const c of alt.characters) {
       const prev = this.p.characters.get(c.bio.id);
       const authored = Object.entries(prev?.bio ?? {}).filter(([, value]) =>
@@ -241,7 +246,7 @@ export class Pipeline {
       acts: alt.acts.map((a) => ({
         id: a.id,
         title: a.title,
-        chapters: a.chapters.map((c) => ({ id: c.id, title: c.title, summary: c.summary, planned_scenes: c.scene_count, scenes: [] })),
+        chapters: a.chapters.map((c) => ({ id: c.id, title: c.title, summary: c.summary, planned_scenes: c.scene_count, scenes: [], intimacy_forecast: overrides[c.id] })),
       })),
     });
     // Plot points may name cast members that only now exist; drop dangling ids.
@@ -264,19 +269,50 @@ export class Pipeline {
     return this.p.structure.acts.flatMap((a) => a.chapters.map((c) => ({ ...c, act: a.id })));
   }
 
+  async setChapterForecast(chapterId: string, value: IntimacyForecast | null, scene?: string) {
+    if (!this.p.book.encounter_planner?.enabled) throw new Error('Enable the encounter planner first.');
+    const structure = structuredClone(this.p.structure);
+    const chapter = structure.acts.flatMap(a => a.chapters).find(c => c.id === chapterId);
+    if (!chapter || (scene && !chapter.scenes.includes(scene))) throw new Error('Choose a scene in this chapter.');
+    if (value === null) delete chapter.intimacy_forecast;
+    else chapter.intimacy_forecast = IntimacyForecast.parse(value);
+    if (scene !== undefined) {
+      if (scene) chapter.forecast_scene = scene;
+      else delete chapter.forecast_scene;
+    }
+    this.store.saveStructure(structure);
+    await this.store.commit('Edit intimacy forecast for ' + chapterId, {files:[paths.structure]});
+  }
+
   cardsInput(chapterId: string): CardsInput {
     const chapters = this.chapters();
     const ci = chapters.findIndex((c) => c.id === chapterId);
     if (ci < 0) throw new Error(`unknown chapter "${chapterId}"`);
     const ch = chapters[ci];
     const before = chapters.slice(0, ci).flatMap((c) => c.scenes);
-    const lastBefore = before[before.length - 1];
+    // Prior cards may forecast knowledge for later planning without publishing snapshots.
+    const plannedKnowledge = (character: string) => {
+      let knows = new Set<string>();
+      for (const id of before) {
+        const scene = this.store.scene(id);
+        const state = this.p.characters.get(character)?.state[id];
+        if (state && (scene.facts || state.author_set)) { knows = new Set(state.knows); continue; }
+        if (scene.prose || ![scene.card.pov,...scene.card.characters].includes(character)) continue;
+        const delta = scene.card.deltas.find(d => d.character === character);
+        for (const fact of delta?.learns ?? []) knows.add(fact);
+        for (const fact of delta?.forgets ?? []) knows.delete(fact);
+      }
+      return [...knows];
+    };
     // Scene ids are s<number>, possibly with a suffix ("s04-2"): only the leading number counts.
     const maxNum = Math.max(0, ...[...this.p.scenes.keys()].map((id) => Number(/^s(\d+)/.exec(id)?.[1]) || 0));
     const previous = before.slice(-3).map((id) => this.store.scene(id).card);
     const plotPoints = [...this.p.plotPoints.values()];
     return {
       intent: this.p.intent,
+      ...(this.p.book.encounter_planner?.enabled ? { intimacy: {
+        forecast:chapterForecast(this.p.book.encounter_planner, ci + 1, ch.intimacy_forecast), settings:this.p.book.encounter_planner,
+      } } : {}),
       chapter: { id: ch.id, title: ch.title, summary: ch.summary, scene_count: ch.planned_scenes || 2 },
       first_scene_number: maxNum + 1,
       plot_points: [...this.p.plotPoints.values()],
@@ -287,7 +323,7 @@ export class Pipeline {
         id: c.id,
         name: c.bio.name,
         role: c.bio.role,
-        knows: lastBefore ? (this.store.stateAt(c.id, lastBefore)?.snapshot.knows ?? []) : [],
+        knows: plannedKnowledge(c.id),
       })),
       locations: this.p.locations.locations.map((l) => ({ id: l.id, name: l.name })),
       facts: relevantFacts(this.p, {
@@ -302,7 +338,12 @@ export class Pipeline {
   }
 
   async proposeCards(chapterId: string): Promise<CardsOutput> {
-    const out = await this.agents.cards(this.cardsInput(chapterId));
+    const input = this.cardsInput(chapterId);
+    const out = await this.agents.cards(input);
+    for (const alt of out.alternatives) {
+      if (!input.intimacy || input.intimacy.forecast === 'none') delete alt.forecast_scene;
+      else if (!alt.cards.some(c => c.id === alt.forecast_scene)) alt.forecast_scene = alt.cards.at(-1)!.id;
+    }
     this.proposals.set(`cards-${chapterId}`, out);
     return out;
   }
@@ -338,11 +379,15 @@ export class Pipeline {
       ids.push(id);
     }
     const st = structuredClone(this.p.structure);
-    for (const a of st.acts) for (const c of a.chapters) if (c.id === chapterId) c.scenes = ids;
+    for (const a of st.acts) for (const c of a.chapters) if (c.id === chapterId) {
+      c.scenes = ids;
+      const at = alt.cards.findIndex(card => card.id === alt.forecast_scene);
+      if (at >= 0) c.forecast_scene = ids[at];
+      else delete c.forecast_scene;
+    }
     this.store.saveStructure(st);
     this.resolveThreadEnds(chapterId, ids);
     for (const o of resolveObligationScenes(this.p)) this.store.saveObligation(o);
-    this.planStates(ids);
     this.proposals.delete(`cards-${chapterId}`);
     if (this.chapters().every((c) => c.scenes.length > 0)) this.advance('prose');
     await this.store.commit(`Scene cards for ${chapterId}: ${alt.label}`);
@@ -384,37 +429,6 @@ export class Pipeline {
     }
   }
 
-  /**
-   * Seed per-scene state snapshots from card deltas so knowledge checks work before prose
-   * exists. Extraction replaces them with what the prose actually establishes.
-   */
-  planStates(sceneIds: string[]) {
-    const order = sceneOrder(this.p);
-    const updates = new Map<string, Record<string, StateSnapshot>>();
-    for (const sid of order.filter((s) => sceneIds.includes(s))) {
-      const card = this.store.scene(sid).card;
-      for (const c of uniq([card.pov, ...card.characters])) {
-        const ch = this.p.characters.get(c);
-        if (!ch) continue;
-        const state = updates.get(c) ?? { ...ch.state };
-        const idx = order.indexOf(sid);
-        let prev: StateSnapshot | null = null;
-        for (let i = idx - 1; i >= 0; i--) if (state[order[i]]) (prev = state[order[i]]), (i = -1);
-        const d = card.deltas.find((x) => x.character === c);
-        const learns = [...(d?.learns ?? []), ...card.reveals];
-        state[sid] = {
-          knows: uniq([...(prev?.knows ?? []), ...learns]).filter((f) => !(d?.forgets ?? []).includes(f)),
-          wants: d?.wants ?? prev?.wants ?? '',
-          feels: prev?.feels ?? {},
-          location: d?.location ?? card.location,
-          alive: d?.dies ? false : (prev?.alive ?? true),
-        };
-        updates.set(c, state);
-      }
-    }
-    for (const [c, state] of updates) this.store.saveCharacterState(c, state);
-  }
-
   // ---------------------------------------------------------------- 5. prose
 
   async writeScene(sceneId: string, opts: { style?: boolean; progress?: Progress; commit?: boolean;
@@ -424,13 +438,13 @@ export class Pipeline {
     const ok = canGenerate(scene);
     if (!ok.ok) throw new Error(`cannot write ${sceneId}: ${ok.reason}`);
     progress('write', `Writing ${scene.card.title || sceneId}`);
-    const scopedInput = await writerRetrieval(this.store,sceneId,writerContext(this.p, sceneId, this.store.index));
+    const scopedInput = await writingContext(this.store, sceneId);
     const instructions=useProcedures(this.store,'draft');
     const out = await this.agents.write(instructions.length ? {...scopedInput,procedures:instructions} : scopedInput);
     let prose = out.prose;
     let style: StylePassReport | null = null;
     if (opts.style !== false) {
-      const r = await runStylePasses(this.store, this.agents, sceneId, prose, progress,scopedInput.context_sources ? { voice:false } : {});
+      const r = await runStylePasses(this.store, this.agents, sceneId, prose, progress,{ context: scopedInput, voice: !scopedInput.context_sources });
       prose = r.prose;
       style = r.report;
       recordStyleReport(this.store, sceneId, r.report);
@@ -438,7 +452,7 @@ export class Pipeline {
     opts.beforeSave?.();
     this.store.saveProse(sceneId, prose, 'generated', { status: 'draft' });
     progress('extract', 'Reading the prose back into the graph');
-    const extraction = await runExtraction(this.store, this.agents, sceneId);
+    const extraction = await runExtraction(this.store, this.agents, sceneId, undefined, scopedInput);
     opts.beforeApply?.(extraction);
     applyExtraction(this.store, extraction);
     if (opts.commit !== false) await this.store.commit(`Write ${sceneId} "${scene.card.title}"`);
@@ -473,9 +487,10 @@ export class Pipeline {
     const ok = canGenerate(s);
     if (!ok.ok && sceneSync(s).state !== 'conflict') throw new Error(ok.reason);
     const oldCard = (await this.committedCard(sceneId)) ?? s.card;
-    const out = await this.agents.reviseProse({ procedures:useProcedures(this.store,'revision'),intent: this.p.intent, change, old_card: oldCard, new_card: s.card,
-      old_prose: before, ...sceneCastDirection(this.p, sceneId, s.card) });
-    const styled = await runStylePasses(this.store, this.agents, sceneId, out.prose, () => undefined, { voice: false, ...(isLifeBook(this.p.book) ? { truth: truthGuard(this.p, s.card.stories ?? []) } : {}) });
+    const context = await writingContext(this.store, sceneId);
+    const out = await this.agents.reviseProse({ procedures:useProcedures(this.store,'revision'),...revisionContext(context, this.p.book.start_policy), change, old_card: oldCard, new_card: s.card,
+      old_prose: before });
+    const styled = await runStylePasses(this.store, this.agents, sceneId, out.prose, () => undefined, { context, voice: false, ...(isLifeBook(this.p.book) ? { truth: truthGuard(this.p, s.card.stories ?? []) } : {}) });
     return { before, after: styled.prose };
   }
 

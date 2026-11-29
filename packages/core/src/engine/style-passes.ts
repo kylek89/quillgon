@@ -1,7 +1,7 @@
-import type { AgentSuite, SpanEdit, VoiceFlag } from '../agents/contracts.js';
+import type { AgentSuite, SpanEdit, VoiceFlag, WriterInput } from '../agents/contracts.js';
 import type { GraphStore } from '../store.js';
-import { sceneCharacterVoices } from '../character-profiles.js';
-import { dialogue, sceneCastDirection } from '../context.js';
+import { writingContext, sceneLimits } from '../retrieval.js';
+import { dialogue } from '../context.js';
 import { findBannedPatterns, type BannedHit } from '../style.js';
 import { applyFixes, checkStyle, styleCheckOptions, type StyleViolation } from '../style-check.js';
 import { styleRules } from '../style-sheet.js';
@@ -68,13 +68,15 @@ export async function runStylePasses(
   sceneId: string,
   prose: string,
   progress: Progress = () => undefined,
-  opts: { repair?: boolean; voice?: boolean; truth?: TruthGuard } = {},
+  opts: { repair?: boolean; voice?: boolean; context?: WriterInput; truth?: TruthGuard } = {},
 ): Promise<{ prose: string; report: StylePassReport }> {
   const p = store.project;
-  const card = store.scene(sceneId).card;
   const sheet = p.style.sheet;
   const checkOpts = styleCheckOptions(p);
-  const voices = card.start_policy || p.book.start_policy ? sceneCastDirection(p,sceneId,card).voices : sceneCharacterVoices(p, sceneId, [card.pov, ...card.characters]);
+  const context = opts.context ?? await writingContext(store, sceneId);
+  const voices = context.voices;
+  const limits = { ...sceneLimits(context, p.book.start_policy), states:context.states,
+    encounter_plan:context.encounter_settings?.enabled ? context.card.encounter : undefined };
   checkOpts.samples = [checkOpts.samples, ...voices.flatMap(v => v.voice.sample_lines)].filter(Boolean).join('\n');
   const check = (t: string) => checkStyle(t, sheet, checkOpts);
   const strongTells = (t: string) => (sheet.tells === 'off' ? 0 : findTells(t, { samples: checkOpts.samples, kind: checkOpts.kind, allow: sheet.allow }).filter((x) => x.strength === 'strong').length);
@@ -92,7 +94,7 @@ export async function runStylePasses(
     voiceFlags = (await agents.voice({ scene: sceneId, lines, voices })).flags.filter((f) => text.includes(f.line));
     if (voiceFlags.length) {
       progress('voice', `Revising ${voiceFlags.length} line${voiceFlags.length === 1 ? '' : 's'}`);
-      text = (await agents.reviseLines({ prose: text, flags: voiceFlags.map((f) => ({ text: f.line, reason: f.reason, suggestion: f.suggestion })) })).prose;
+      text = (await agents.reviseLines({ limits, prose: text, flags: voiceFlags.map((f) => ({ text: f.line, reason: f.reason, suggestion: f.suggestion })) })).prose;
     }
   }
 
@@ -108,6 +110,7 @@ export async function runStylePasses(
       const before = check(text);
       progress('humanise', `Line edit, round ${round}`);
       const out = await agents.humanise({
+        limits,
         prose: text,
         skill: '',
         banned_hits: findBannedPatterns(text, p.style.banned).map((h) => ({ text: h.match, rule: h.label })),

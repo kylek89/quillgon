@@ -207,7 +207,9 @@ export const EncounterSettings = z.object({
 });
 export type EncounterSettings = z.infer<typeof EncounterSettings>;
 
+export const EncounterKind = z.enum(['tension','sex']);
 export const EncounterPlan = z.object({
+  kind: EncounterKind.optional(),
   turn: z.string().max(600).optional(),
   purpose: z.string().trim().min(1).max(2000),
   goals: z.array(z.object({ character: Id, goal: z.string().trim().min(1).max(500) })).max(12),
@@ -359,6 +361,7 @@ export const CharacterVoice = z.object({
 export type CharacterVoice = z.infer<typeof CharacterVoice>;
 
 export const StateSnapshot = z.object({
+  author_set: z.literal(true).optional(),
   knows: z.array(Id).default([]),
   wants: z.string().default(''),
   feels: z.record(Id, z.string()).default({}),
@@ -415,7 +418,18 @@ export type Timeline = z.infer<typeof Timeline>;
 
 // ---------------------------------------------------------------- structure.yaml
 
+export const IntimacyForecast = z.enum(['none','tension','sex']);
+export type IntimacyForecast = z.infer<typeof IntimacyForecast>;
+
+/** Count across act boundaries. The author can move or skip any planned beat. */
+export function chapterForecast(settings: EncounterSettings | undefined, position: number, override?: IntimacyForecast): IntimacyForecast {
+  if (!settings?.enabled || position < 1) return 'none';
+  return override ?? (position % settings.interval === 0 ? 'sex' : 'none');
+}
+
 export const Chapter = z.object({
+  intimacy_forecast: IntimacyForecast.optional(),
+  forecast_scene: Id.optional(),
   id: Id,
   title: z.string().default(''),
   summary: z.string().default(''),

@@ -9,7 +9,7 @@ import { pinCurrentSource, savedSource } from './citations.js';
 import { chatPins } from './attachments.js';
 import { editSource, proposeEdit } from './edit-review.js';
 import { applyFileTransaction, atomicText, currentFile } from './file-transaction.js';
-import { sceneCastDirection } from './context.js';
+import { writerContext } from './context.js';
 import { storyChronology } from './chronology.js';
 import { approvedEdition } from './edition.js';
 import { storyStart } from './story-start.js';
@@ -19,7 +19,7 @@ import { hashValue, wordCount } from './util.js';
 import { segments } from './text.js';
 import { Discovery, requestedDiscoveries } from './discovery-fields.js';
 import { visibleWorld } from './world.js';
-import { getContext,saveContext,scopedTopic } from './retrieval.js';
+import { assignedContext,getContext,saveContext,scopedTopic } from './retrieval.js';
 
 const natural = z.number().int().nonnegative();
 const target = z.object({ scene: z.string().min(1).max(250),direction: z.string().max(3000).default(''),start: natural.optional(),end: natural.optional(),
@@ -147,7 +147,10 @@ export async function directBook(engine: Engine, raw: unknown, trace: Trace) {
       const boundary = t && (card?.start_policy || store.book.start_policy) ? storyStart(store.project,t.scene).receipt : null;
       if (originalContext && t && (originalContext.policy.scene !== t.scene || originalContext.policy.perspective === 'author'))
         throw new Error('Choose context limited to the target scene and its reader or viewpoint.');
-      const freshContext = originalContext ? await saveContext(store,{ query:originalContext.query,policy:originalContext.policy }) : null;
+      const assigned = t && !originalContext ? assignedContext(store,t.scene).id : null;
+      const policy = originalContext ?? (assigned ? getContext(store,assigned) : null);
+      const freshContext = policy ? await saveContext(store,{ query:policy.query,policy:policy.policy }) : null;
+      const sceneContext = t && !freshContext ? writerContext(store.project,t.scene,null) : null;
       const earlier = boundary ? (boundary.from && boundary.policy.usePassage ? [boundary.from.scene] : []) : t && card ? preceding(store,t.scene,card.pov) : [];
       const allowedWorld = t ? new Set(visibleWorld(store,t.scene).map(e => e.id)) : null;
       const permitted = (c: PassageCitation) => boundary ? c.kind === 'approved' && earlier.includes(c.key) && c.revision === boundary.from?.revision :
@@ -188,7 +191,9 @@ export async function directBook(engine: Engine, raw: unknown, trace: Trace) {
         const goal = t?.words == null ? null : Math.floor((part+1)*t.words/slices.length)-Math.floor(part*t.words/slices.length);
         const target = t && source && card ? {
           scene: t.scene,pov: card.pov,povMode: sceneNarration(store.book,card).pov_mode,tense: sceneNarration(store.book,card).tense,cast: [...new Set([card.pov,...card.characters])],direction: t.direction,
-          character_direction: freshContext ? (boundary?.policy.facts ?? '') : JSON.stringify({ starting_facts: boundary?.policy.facts,...sceneCastDirection(store.project,t.scene,card) }).slice(0,3000),
+          hard_rules: store.project.intent.hard_rules,
+          ...(store.book.kind === 'novel' && store.book.encounter_planner?.enabled ? { encounter: {settings: store.book.encounter_planner, plan:card.encounter} } : {}),
+          character_direction: freshContext ? (boundary?.policy.facts ?? '') : JSON.stringify({ starting_facts: boundary?.policy.facts,states:sceneContext?.states, timeline:sceneContext?.timeline_events, claims:sceneContext?.claims, voices:sceneContext?.voices, character_profiles:sceneContext?.character_profiles }),
           before: source.passage.slice(Math.max(0,range.start-1000),range.start),after: request.mode === 'continue' ? '' : source.passage.slice(range.end,range.end+400),
           passage: editing ? original : (windows[0]?.text ?? '').slice(0,3000),words: goal,sceneLimit: t.sceneLimit } : null;
         const history = old.filter(o => {
@@ -201,7 +206,7 @@ export async function directBook(engine: Engine, raw: unknown, trace: Trace) {
             c.kind === 'scene' && c.key === t.scene && c.revision === source.revision && (request.mode !== 'continue' || c.end <= start)));
         }).slice(-3)
           .flatMap(o => [o.request.message.slice(0,700),o.replies[0]?.answer.slice(0,700) ?? '']);
-        const input = DirectorInput.parse({ procedures:useProcedures(store,'director'),mode: request.mode,message: request.message,options: request.options,target,history,
+        const input = DirectorInput.parse({ limited_sources:!!(freshContext || boundary), procedures:useProcedures(store,'director'),mode: request.mode,message: request.message,options: request.options,target,history,
           workspace: request.workspace && (t || freshContext)
             ? { view:request.workspace.view, id:request.workspace.id, title:request.workspace.view, focus:'', work:'', next:'' }
             : request.workspace,

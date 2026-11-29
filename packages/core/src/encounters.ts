@@ -3,12 +3,13 @@ import { z } from 'zod';
 import { EncounterInput, EncounterOptions } from './agents/contracts.js';
 import type { Engine } from './engine/engine.js';
 import { paths, type Project } from './project.js';
-import { EncounterPlan, EncounterSettings, Id, SceneCard } from './schemas/index.js';
+import { chapterForecast, EncounterKind, EncounterPlan, EncounterSettings, Id, SceneCard } from './schemas/index.js';
 import { hashValue } from './util.js';
 import { cardHash, proseHash } from './sync.js';
 import { approvalCandidate, approvedEdition } from './edition.js';
 
 const Request = z.object({
+  kind: EncounterKind.optional(),
   chapter: Id, direction: z.string().trim().max(2000),
   goals: EncounterPlan.shape.goals.min(1),
 });
@@ -26,11 +27,19 @@ export function encounterCoverage(p: Project) {
   const chapters = p.structure.acts.flatMap(a => a.chapters);
   const placed = new Set(chapters.flatMap(c => c.scenes));
   const interval = p.book.encounter_planner?.interval ?? 2;
-  const windows = rollingCoverage(chapters, interval, id => !!p.scenes.get(id)?.card.encounter);
+  const windows = rollingCoverage(chapters, interval, id => {
+    const plan = p.scenes.get(id)?.card.encounter;
+    return !!plan && plan.kind !== 'tension';
+  });
   const edition = approvedEdition(p.dir);
-  const approvedWindows = rollingCoverage(edition.chapters, interval, id => !!edition.accepted[id]?.encounterPurpose);
+  const approvedWindows = rollingCoverage(edition.chapters, interval, id => !!edition.accepted[id]?.encounterPurpose && edition.accepted[id]?.encounterKind !== 'tension');
+  const forecasts = chapters.flatMap((c,i) => {
+    const kind = chapterForecast(p.book.encounter_planner,i + 1,c.intimacy_forecast);
+    const scene = c.scenes.includes(c.forecast_scene ?? '') ? c.forecast_scene : c.scenes.at(-1);
+    return kind !== 'none' ? [{chapter:c.id,kind,scene}] : [];
+  });
   const cards = [...p.scenes.values()].map(({ id, card }) => ({ id, title: card.title, plan: card.encounter, base: cardHash(card), characters: card.characters, pov: card.pov }));
-  return { windows, cards, approvedWindows, approved: edition.accepted, unplaced: cards.filter(c => !placed.has(c.id)).map(c => c.id) };
+  return { forecasts, windows, cards, approvedWindows, approved: edition.accepted, unplaced: cards.filter(c => !placed.has(c.id)).map(c => c.id) };
 }
 export type EncounterCoverage = ReturnType<typeof encounterCoverage>;
 
@@ -60,7 +69,7 @@ function planningContext(p: Project, request: EncounterRequest) {
   });
   const previousId = chapters.slice(0, index).flatMap(c => c.scenes).at(-1);
   const context = EncounterInput.parse({
-    chapter, settings, participants, direction: request.direction,
+    kind:request.kind, chapter, settings, participants, direction: request.direction,
     previous: previousId ? p.scenes.get(previousId)?.card.outcome ?? '' : '',
     existing_scenes: chapter.scenes.slice(-8).map(id => {
       const card = p.scenes.get(id)?.card;
@@ -101,7 +110,7 @@ export async function adoptEncounter(engine: Engine, value: unknown) {
     id, title: option.title, pov: goals[0].character, characters: goals.map(g => g.character),
     location: store.project.locations.locations[0]?.id ?? 'somewhere',
     purpose: option.goal, outcome: option.outcome, beats: option.beats,
-    encounter: { purpose: option.purpose, turn: option.turn, goals, reason },
+    encounter: { kind:saved.request.kind, purpose: option.purpose, turn: option.turn, goals, reason },
   });
   const structure = structuredClone(store.project.structure);
   const target = structure.acts.flatMap(a => a.chapters).find(c => c.id === chapter)!;

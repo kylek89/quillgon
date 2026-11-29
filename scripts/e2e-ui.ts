@@ -211,16 +211,25 @@ try {
   await page.locator('main').getByRole('button', { name: 'Continue to structure' }).click();
   step('plot points: pinned one, accepted the proposals');
 
+  await page.getByLabel('Enable for this adult novel').check();
+  if (await page.getByLabel('Chapters per encounter').inputValue() !== '2') throw new Error('Missing initial encounter cadence');
+  await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/encounters/settings') && r.ok()),
+    page.getByRole('button', {name:'Save planner settings'}).click()]);
   await page.locator('main').getByRole('button', { name: 'Propose three structures' }).click();
   await until(async () => (await page.locator('article.alt').count()) === 3, 'three structures');
   await page.locator('main').getByRole('button', { name: 'Critique them first' }).click();
   await until(async () => (await page.locator('.alt-critique').count()) === 3, 'a critique of each structure');
+  const forecastChapter = page.locator('article.alt').nth(1).locator('.chapter-forecast');
+  if (!(await forecastChapter.nth(1).locator('summary').innerText()).includes('Sex scene')) throw new Error('Missing second-chapter sex scene forecast');
+  await forecastChapter.first().locator('summary').click();
+  await forecastChapter.first().getByRole('combobox').selectOption('tension');
   await page.locator('article.alt').nth(1).getByRole('button', { name: 'Pick this one' }).click();
   await page.getByText('Two ways to tell this chapter').waitFor();
   step('structure: three alternatives shown and critiqued, picked the unexpected one');
 
   await page.locator('main').getByRole('button', { name: 'Propose two beat sequences' }).click();
   await until(async () => (await page.locator('article.alt').count()) === 2, 'two beat sequences');
+  await page.getByText('Erotic tension forecast',{exact:true}).first().waitFor();
   let releasePick!: () => void;
   const holdPick = new Promise<void>((resolve) => { releasePick = resolve; });
   await page.route('**/api/pipeline/pick-cards', async (route) => {
@@ -280,6 +289,7 @@ try {
   await page.getByRole('button', { name: 'Remove designation' }).click();
   await page.getByText('Scene plan saved.', { exact: true }).waitFor();
   step('encounter planner: enabled, compared two options, adopted in chapter two and removed designation after reload');
+  if (proj.scenes.some((s: any) => s.card.encounter)) throw new Error('A chapter forecast created an encounter designation');
   const written = proj.scenes[0];
   await page.getByLabel('Review an existing scene').selectOption(written.id);
   await page.getByLabel('Intended relationship or plot change').fill('They choose to trust one another.');
@@ -428,6 +438,11 @@ try {
   await page.getByRole('status').filter({ hasText: 'Keep her hesitation' }).waitFor();
   step('edit review: staged a passage, accepted its group and reopened the decision');
   await page.goto(base + '/#/scene/' + written.id);
+  const review = page.getByRole('region',{name:'Character review'});
+  await review.getByRole('button',{name:'Mark characters reviewed'}).click();
+  await review.waitFor({state:'detached'});
+  await page.reload();
+  if ((await api('/scenes/' + written.id)).characterReview) throw new Error('Character review acknowledgement did not persist');
   await page.getByRole('button',{ name: 'Passage notes',exact: true }).click();
   const annotations = page.getByRole('dialog',{ name: 'Passage notes and authorship' });
   const selection = annotations.getByLabel('Select words to annotate');

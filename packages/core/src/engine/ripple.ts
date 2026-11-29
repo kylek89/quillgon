@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
-import { sceneCastDirection } from '../context.js';
+import { writerContext } from '../context.js';
+import { writingContext, revisionContext, sceneLimits } from '../retrieval.js';
 import path from 'node:path';
 import type { AgentSuite, ReviseCardInput } from '../agents/contracts.js';
 import { SceneCard } from '../schemas/index.js';
 import type { GraphStore } from '../store.js';
-import { paths, sceneOrder, stateBefore, type Project } from '../project.js';
+import { paths, sceneOrder, type Project } from '../project.js';
 import { analyseImpact, cardDiffSummary, changeFiles, partitionImpacts, type Change, type Impact } from '../impact.js';
 import { applyExtraction, runExtraction } from './extraction.js';
 import { runStylePasses, type Progress } from './style-passes.js';
@@ -13,7 +14,6 @@ import { truthGuard } from './truth.js';
 import { isLifeBook } from '../schemas/index.js';
 import { cardHash } from '../sync.js';
 import { timestamp } from '../util.js';
-import { relevantFacts } from '../scope.js';
 import { recordRipple,rippleAudit,savedRipples,snapshotBefore,type AuditAction } from '../ripple-history.js';
 import { atomicText } from '../file-transaction.js';
 import { useProcedures } from '../procedures.js';
@@ -219,12 +219,12 @@ export class Ripple {
       it.error = null;
       const card = this.store.scene(it.scene).card;
       try {
-        const out = await this.agents.reviseCard(reviseCardInput(p, it.scene, this.data.description, it.reasons));
+        const out = await this.agents.reviseCard(reviseCardInput(p, it.scene, this.data.description, it.reasons, await writingContext(this.store, it.scene)));
         if (out.action === 'no_change' || !out.card) {
           it.status = 'no_change';
           it.card = { before: card, after: null, justification: out.justification, needs_decision: out.needs_decision };
         } else {
-          const after = SceneCard.parse({ ...out.card, story_time: card.story_time, ...(card.encounter ? { encounter: card.encounter } : {}), id: it.scene, status: card.status, lock: card.lock });
+          const after = SceneCard.parse({ ...out.card, start_policy:card.start_policy, narration:card.narration, story_time: card.story_time, encounter:card.encounter, id: it.scene, status: card.status, lock: card.lock });
           if (cardHash(after) === cardHash(card)) {
             it.status = 'no_change';
             it.card = { before: card, after: null, justification: out.justification, needs_decision: out.needs_decision };
@@ -285,10 +285,11 @@ export class Ripple {
       progress('prose', `Revising prose of ${it.scene} "${it.title}"`);
       const nc = it.card!.after!;
       try {
-        const out = await this.agents.reviseProse({ procedures:useProcedures(this.store,'revision'),intent: p.intent, change: this.data.description, old_card: it.card!.before,
-          new_card: nc, old_prose: it.prose.before, ...sceneCastDirection(p, it.scene, nc) });
+        const context = await writingContext(this.store, it.scene, nc);
+        const out = await this.agents.reviseProse({ procedures:useProcedures(this.store,'revision'),...revisionContext(context, p.book.start_policy), change: this.data.description, old_card: it.card!.before,
+          new_card: nc, old_prose: it.prose.before });
         // The same house style and AI-habit cleanup as a fresh draft, before the author reviews it.
-        const styled = await runStylePasses(this.store, this.agents, it.scene, out.prose, progress, { voice: false, ...(isLifeBook(p.book) ? { truth: truthGuard(p, nc.stories ?? []) } : {}) });
+        const styled = await runStylePasses(this.store, this.agents, it.scene, out.prose, progress, { context, voice: false, ...(isLifeBook(p.book) ? { truth: truthGuard(p, nc.stories ?? []) } : {}) });
         it.prose.after = styled.prose;
         it.prose.summary = out.summary;
         it.prose.status = 'proposed';
@@ -551,19 +552,12 @@ export class Ripple {
 }
 
 /** What the card reviser sees for one scene: the card, who knows what, and the facts in play. */
-export function reviseCardInput(p: Project, sceneId: string, change: string, reasons: string[]): ReviseCardInput {
+export function reviseCardInput(p: Project, sceneId: string, change: string, reasons: string[], ctx = writerContext(p, sceneId, null)): ReviseCardInput {
   const card = p.scenes.get(sceneId)!.card;
-  const statesBefore = card.characters.map((c) => ({ character: c, knows: stateBefore(p, c, sceneId)?.snapshot.knows ?? [] }));
+  const statesBefore = ctx.states.map(s => ({ character: s.character, knows: s.snapshot?.knows ?? [] }));
   return {
-    intent: p.intent,
-    change,
-    reasons,
-    card,
-    facts: relevantFacts(p, {
-      must: [...card.reveals, ...card.mentions.map((m) => m.fact), ...statesBefore.flatMap((s) => s.knows)],
-      query: `${change} ${reasons.join(' ')} ${card.purpose} ${card.outcome}`,
-    }),
-    characters: [...p.characters.values()].map((c) => ({ id: c.id, name: c.bio.name })),
+    intent: ctx.intent, change, reasons, card, facts: ctx.facts, limits: sceneLimits(ctx, p.book.start_policy),
+    characters: [...new Set([card.pov, ...card.characters])].map(id => ({ id, name: p.characters.get(id)?.bio.name ?? id })),
     states_before: statesBefore,
   };
 }

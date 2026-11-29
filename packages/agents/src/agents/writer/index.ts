@@ -30,10 +30,13 @@ export const writer = defineAgent({
         ...c.beats.map((b, n) => `${n + 1}. ${b}`),
       ].join('\n'),
     );
+    if (i.encounter_settings?.enabled && !c.encounter) parts.push('Adult novel boundaries: ' + i.encounter_settings.boundaries +
+      '\nLevel of detail: ' + i.encounter_settings.explicitness + '\nAn intimacy forecast alone does not authorize adding a sex scene.');
     if (c.encounter && i.encounter_settings?.enabled) {
       parts.push([
         '## Adult encounter direction',
-        'Write the encounter with the chosen participants and their mutual consent.',
+        c.encounter.kind === 'tension' ? 'Show erotic tension between the chosen participants. Keep the scene at anticipation.' :
+          'Write the encounter with the chosen participants and their mutual consent.',
         'Dramatic change: ' + c.encounter.purpose,
         'Turning point: ' + (c.encounter.turn || c.outcome),
         ...c.encounter.goals.map((g) => g.character + ' wants: ' + g.goal),
@@ -67,7 +70,7 @@ export const writer = defineAgent({
       dialogueStyles.map(v => v.name + '\n' + Object.entries(v.voice.style!).map(([key, value]) => key + ': ' + value).join('\n')).join('\n\n'));
     if (i.threads.length) parts.push(`## Threads this scene touches\n${i.threads.map((t) => `- ${t.title || t.id} (${t.kind}): ${t.description}`).join('\n')}`);
     if (i.story_so_far) parts.push(`## The story so far\n${i.story_so_far}`);
-    if (i.recent_cards.length) parts.push(`## The scenes just before (cards)\n${i.recent_cards.map((r) => `- ${r.id} ${r.title}: ${r.outcome}`).join('\n')}`);
+    if (i.recent_cards.length) parts.push(`## Earlier scene forecasts (a card alone does not establish its outcome)\n${i.recent_cards.map((r) => `- ${r.id} ${r.title}: ${r.outcome}`).join('\n')}`);
     if (i.previous_prose) parts.push(`## The previous scene, in full\n${i.previous_prose}`);
     const ob = i.obligations;
     if (ob.plant.length) parts.push(`## Plant in this scene (setups the book must later pay off)\n${ob.plant.map((o) => `- [${o.kind}] ${o.description}`).join('\n')}`);

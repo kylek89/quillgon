@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowRight, Check, MessageCircleQuestion, Pin, Plus, RefreshCw, Sparkles, Wand2, X, PenLine, Telescope, Shuffle, Layers, BookText, Pencil, ScanSearch, Link2 } from 'lucide-react';
-import { get, post } from '../lib/api';
+import { chapterForecast, type EncounterSettings, type IntimacyForecast } from '@quillgon/core/schemas';
+import { EncounterSettingsForm } from './encounters';
+import { get, post, put } from '../lib/api';
 import { useApp } from '../lib/app';
 import type { CardsOutput, CritiqueOutput, Intent, InterviewState, StructureOutput } from '../lib/types';
 import { cx, plural } from '../lib/util';
@@ -279,10 +281,27 @@ function ProposedPoint({ pp }: { pp: { id: string; title: string; description: s
 
 // ------------------------------------------------------------------ 3. structure
 
+type ForecastChoice = IntimacyForecast | 'auto';
+const forecastNames = { none: 'No encounter', tension: 'Erotic tension', sex: 'Sex scene' };
+function ForecastSelect({ settings, position, value, onChange, label }: {
+  settings: EncounterSettings; position: number; value?: IntimacyForecast;
+  onChange: (value: ForecastChoice) => void; label: string;
+}) {
+  return <Field label={label}><select className="select" value={value ?? 'auto'} onChange={e => onChange(e.target.value as ForecastChoice)}>
+    <option value="auto">Use cadence · {forecastNames[chapterForecast(settings,position)]}</option>
+    {(['none','tension','sex'] as const).map(v => <option key={v} value={v}>{forecastNames[v]}</option>)}
+  </select></Field>;
+}
+
 function StructureStep({ state, reload, job }: { state: PipelineState | null; reload: () => void; job: any }) {
   const { project: p, job: run, refresh, go, toast } = useApp();
   const [busy, setBusy] = useState(false);
   const alts = state?.structures?.alternatives ?? [];
+  const [overrides,setOverrides] = useState<Record<number,Record<string,IntimacyForecast>>>({});
+  const settings = p!.book.encounter_planner;
+  const form = p!.book.kind === 'novel' && <EncounterSettingsForm project={p!} onSaved={async () => {
+    await refresh(); toast({kind:'success',message:'Encounter pacing saved'});
+  }} />;
   const critiques = state?.structureCritiques ?? null;
   const [judging, setJudging] = useState(false);
   const critique = async () => {
@@ -304,7 +323,7 @@ function StructureStep({ state, reload, job }: { state: PipelineState | null; re
     }
   };
   const pick = async (i: number) => {
-    await post('/pipeline/pick-structure', { index: i });
+    await post('/pipeline/pick-structure', { index: i, forecasts:settings?.enabled ? overrides[i] : undefined });
     toast({ kind: 'success', message: `Structure chosen: ${alts[i].label}` });
     await refresh();
     reload();
@@ -319,6 +338,15 @@ function StructureStep({ state, reload, job }: { state: PipelineState | null; re
         <p className="muted" style={{ marginBottom: 12 }}>
           {plural(p!.structure.acts.length, 'act')}, {plural(p!.structure.acts.flatMap((a) => a.chapters).length, 'chapter')}. Change the order of scenes in the outline at any time.
         </p>
+        {form}
+        {settings?.enabled && <div className="stack">{p!.structure.acts.flatMap(a => a.chapters).map((c,i) =>
+          <details key={c.id}><summary>{c.title} · {forecastNames[chapterForecast(settings,i + 1,c.intimacy_forecast)]}</summary>
+            <p>{c.summary}</p>
+            <ForecastSelect settings={settings} position={i + 1} value={c.intimacy_forecast} label={'Forecast for ' + c.title}
+              onChange={async value => { try {
+                await put('/pipeline/chapters/' + c.id + '/forecast', {forecast:value === 'auto' ? null : value}); await refresh();
+              } catch (e) { toast({kind:'error',message:String(e)}); } }} />
+          </details>)}</div>}
         <Button icon={<Layers />} onClick={() => go('outline')}>
           Open the outline
         </Button>
@@ -326,6 +354,7 @@ function StructureStep({ state, reload, job }: { state: PipelineState | null; re
     );
   return (
     <div className="stack lg">
+      {form}
       {!alts.length && !busy && (
         <Empty icon={<Shuffle />} title="Three different books" actions={<Button data-director-generate="" variant="primary" icon={<Sparkles />} onClick={() => propose()}>Propose three structures</Button>}>
           One shaped the way most readers would expect, one that breaks an expectation, and one wild card. You’re choosing between genuinely different books, not three versions of the same one.
@@ -347,7 +376,20 @@ function StructureStep({ state, reload, job }: { state: PipelineState | null; re
                   {a.acts.map((act) => (
                     <div key={act.id}>
                       <div className="act-name">{act.title}</div>
-                      <div className="chapters">{act.chapters.map((c) => c.title).join(' · ')}</div>
+                      {act.chapters.map(c => {
+                        const position = a.acts.flatMap(group => group.chapters).indexOf(c) + 1;
+                        const value = overrides[i]?.[c.id];
+                        const forecast = chapterForecast(settings,position,value);
+                        return <details key={c.id} className="chapter-forecast"><summary>{c.title} · {plural(c.scene_count,'scene')}{forecast !== 'none' && ' · ' + forecastNames[forecast]}</summary>
+                          <p>{c.summary}</p>
+                          {settings?.enabled && <ForecastSelect settings={settings} position={position} value={value} label={'Forecast for ' + c.title}
+                            onChange={choice => setOverrides(previous => {
+                              const next = { ...previous[i] };
+                              if (choice === 'auto') delete next[c.id]; else next[c.id] = choice;
+                              return {...previous,[i]:next};
+                            })} />}
+                        </details>;
+                      })}
                     </div>
                   ))}
                 </div>
@@ -393,6 +435,15 @@ function CardsStep({ state, reload, job }: { state: PipelineState | null; reload
   const [sel, setSel] = useState(first);
   const [busy, setBusy] = useState(false);
   const ch = chapters.find((c) => c.id === sel);
+  const settings = p!.book.encounter_planner;
+  const forecast = chapterForecast(settings,chapters.findIndex(c => c.id === sel) + 1,ch?.intimacy_forecast);
+  const forecastScene = ch?.scenes.includes(ch.forecast_scene ?? '') ? ch.forecast_scene : ch?.scenes.at(-1);
+  const updateForecast = async (choice: ForecastChoice, scene?: string) => {
+    try {
+      await put('/pipeline/chapters/' + sel + '/forecast', {forecast:choice === 'auto' ? null : choice,scene});
+      await refresh();
+    } catch (e) { toast({kind:'error',message:String(e)}); }
+  };
   const alts = sel ? state?.cards[sel]?.alternatives : undefined;
   const propose = async () => {
     setBusy(true);
@@ -451,6 +502,15 @@ function CardsStep({ state, reload, job }: { state: PipelineState | null; reload
           <div>
             <h2 className="serif" style={{ fontSize: 'var(--fs-title-m)', marginBottom: 6 }}>{ch.title}</h2>
             <p className="muted" style={{ lineHeight: 1.55, maxWidth: '70ch' }}>{ch.summary}</p>
+            {settings?.enabled && <fieldset className="stack"><legend>Chapter forecast</legend>
+              <ForecastSelect settings={settings} position={chapters.indexOf(ch) + 1} value={ch.intimacy_forecast}
+                label="Intimacy in this chapter" onChange={value => updateForecast(value)} />
+              {forecast !== 'none' && ch.scenes.length > 0 && <Field label="Forecast scene card"><select className="select" value={forecastScene}
+                onChange={e => updateForecast(ch.intimacy_forecast ?? 'auto',e.target.value)}>
+                {ch.scenes.map(id => <option key={id} value={id}>{p!.scenes.find(s => s.id === id)?.card.title || id}</option>)}
+              </select></Field>}
+              {forecast !== 'none' && <p className="muted">This placement is tentative. Use the erotic scene planner in Outline to choose participants, boundaries, and a turning point.</p>}
+            </fieldset>}
           </div>
         )}
         {ch && ch.scenes.length > 0 && !alts && (
@@ -462,7 +522,7 @@ function CardsStep({ state, reload, job }: { state: PipelineState | null; reload
                   <button key={id} className="list-item" onClick={() => go('scene', id)}>
                     <span className="mono faint">{id}</span>
                     <span className="grow">
-                      <div className="primary-text">{s.card.title}</div>
+                      <div className="primary-text">{s.card.title}{forecast !== 'none' && forecastScene === id && ' · Forecast: ' + forecastNames[forecast]}</div>
                       <div className="secondary-text">{s.card.beats.join(' → ')}</div>
                     </span>
                   </button>
@@ -491,7 +551,7 @@ function CardsStep({ state, reload, job }: { state: PipelineState | null; reload
                   <div key={c.id} style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
                     <div className="row" style={{ marginBottom: 6 }}>
                       <Avatar id={c.pov} name={p!.characters.find((x) => x.id === c.pov)?.bio.name ?? c.pov} />
-                      <strong>{c.title}</strong>
+                      <strong>{c.title}</strong>{forecast !== 'none' && (a.forecast_scene ?? a.cards.at(-1)?.id) === c.id && <Badge kind="outline">{forecastNames[forecast]} forecast</Badge>}
                     </div>
                     <ol className="beat-list">
                       {c.beats.map((b, j) => (

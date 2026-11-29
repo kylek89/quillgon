@@ -3,7 +3,7 @@ import type { Project } from './project.js';
 import { sceneOrder, stateBefore } from './project.js';
 import type { ProjectIndex } from './index-db.js';
 import type { WriterInput } from './agents/contracts.js';
-import type { SceneCard } from './schemas/index.js';
+import type { Intent, SceneCard } from './schemas/index.js';
 import { profileSceneOrder, sceneCharacterDescriptions, sceneCharacterVoices } from './character-profiles.js';
 import { approvedEdition, readApprovedRevision } from './edition.js';
 import { storyLedger } from './chronology.js';
@@ -13,6 +13,19 @@ import { styleRules } from './style-sheet.js';
 import { BUDGET, clip, storySoFar, wordsPerScene } from './scope.js';
 import { writerChoices } from './planning-choices.js';
 import { storyStart } from './story-start.js';
+
+export function limitedSceneIntent(intent: Intent): Intent {
+  return { ...intent, premise:'', ending_type:'', notes:'', themes:[] };
+}
+
+export function sceneOpeningStates(p: Project, scene: string, order = profileSceneOrder(p)) {
+  const card = p.scenes.get(scene)!.card;
+  return [...new Set([card.pov,...card.characters])].map(character => {
+    const entry = p.characters.get(character);
+    const established = order.filter(id => id === scene || entry?.state[id]?.author_set || p.scenes.get(id)?.facts);
+    return { character, name:entry?.bio.name ?? character, snapshot:stateBefore(p,character,scene,established)?.snapshot ?? null };
+  });
+}
 
 export function sceneCastDirection(p: Project, scene: string, card: SceneCard, order = profileSceneOrder(p)) {
   const policy = card.start_policy ?? p.book.start_policy;
@@ -28,7 +41,12 @@ export function sceneCastDirection(p: Project, scene: string, card: SceneCard, o
  * Writer context per scene. Deliberately scoped: full-manuscript context makes the
  * writer summarise and hedge; scoped context makes it write.
  */
-export function writerContext(p: Project, sceneId: string, index: ProjectIndex | null): WriterInput {
+export function writerContext(p: Project, sceneId: string, index: ProjectIndex | null, proposed?: SceneCard): WriterInput {
+  if (proposed) {
+    const entry = p.scenes.get(sceneId);
+    if (!entry) throw new Error('Unknown scene ' + sceneId);
+    p = { ...p, scenes: new Map(p.scenes).set(sceneId, { ...entry, card: proposed }) };
+  }
   const order = sceneOrder(p);
   const idx = order.indexOf(sceneId);
   const scene = p.scenes.get(sceneId);
@@ -38,8 +56,8 @@ export function writerContext(p: Project, sceneId: string, index: ProjectIndex |
     const { receipt } = storyStart(p,sceneId);
     const previous = receipt.from && receipt.policy.usePassage ? readApprovedRevision(p.dir,receipt.from.revision) : null;
     return {
-      intent: p.intent, book: { title: p.book.title,...sceneNarration(p.book,card) },card,
-      ...(card.encounter && p.book.kind === 'novel' && p.book.encounter_planner?.enabled ? { encounter_settings: p.book.encounter_planner } : {}),
+      intent: limitedSceneIntent(p.intent), book: { title: p.book.title,...sceneNarration(p.book,card) },card,
+      ...(p.book.kind === 'novel' && p.book.encounter_planner?.enabled ? { encounter_settings: p.book.encounter_planner } : {}),
       story_so_far: receipt.policy.facts, previous_prose: previous ? previous.passage.slice(-6200) : null,
       recent_cards: [], states: [], ...sceneCastDirection(p,sceneId,card), threads: [], facts: [], similar_scenes: [],
       target_words: wordsPerScene(p), style_samples: clip(p.style.samples,BUDGET.styleSamples), style_rules: styleRules(p),
@@ -50,7 +68,7 @@ export function writerContext(p: Project, sceneId: string, index: ProjectIndex |
   const storyOrder = profileSceneOrder(p);
   const priorWorld = new Set(storyOrder.slice(0, storyOrder.indexOf(sceneId)));
   const priorReading = order.slice(0, Math.max(0, idx));
-  const eligible = priorReading.filter(id => priorWorld.has(id));
+  const eligible = priorReading.filter(id => priorWorld.has(id) && !!p.scenes.get(id)?.prose?.body);
   const allowed = new Set(eligible);
   const flashback = eligible.length < priorReading.length;
   const samePov = (id: string) => sceneNarration(p.book,card).pov_mode === 'third-omniscient' || p.scenes.get(id)?.card.pov === card.pov;
@@ -58,11 +76,7 @@ export function writerContext(p: Project, sceneId: string, index: ProjectIndex |
   const recent = eligible.slice(-3).map(id => p.scenes.get(id)!.card);
   const edition = approvedEdition(p.dir);
   const passage = (id: string) => edition.accepted[id] ? readApprovedRevision(p.dir, edition.accepted[id].revision).passage : p.scenes.get(id)?.prose?.body;
-  const states = card.characters.map((c) => ({
-    character: c,
-    name: p.characters.get(c)?.bio.name ?? c,
-    snapshot: stateBefore(p, c, sceneId, storyOrder)?.snapshot ?? null,
-  }));
+  const states = sceneOpeningStates(p, sceneId, storyOrder);
   const timeline = p.timeline.events.some(e => e.placement) ? storyLedger(p, sceneId, card.pov).events
     .filter(e => e.placement && e.disclosed && (e.occurred || e.overlaps) && (e.known || sceneNarration(p.book,card).pov_mode === 'third-omniscient'))
     .slice(-6).map(e => ({ description: clip(e.description, 220), learns_here: e.placement?.learned_in[card.pov] === sceneId })) : [];
@@ -80,7 +94,7 @@ export function writerContext(p: Project, sceneId: string, index: ProjectIndex |
     intent: p.intent,
     book: { title: p.book.title, ...sceneNarration(p.book,card) },
     card,
-    ...(card.encounter && p.book.kind === 'novel' && p.book.encounter_planner?.enabled
+    ...(p.book.kind === 'novel' && p.book.encounter_planner?.enabled
       ? { encounter_settings: p.book.encounter_planner } : {}),
     previous_prose: previous ? passage(previous) ?? null : null,
     story_so_far: storySoFar(p, sceneId, BUDGET.storySoFar, flashback ? allowed : undefined),

@@ -27,6 +27,10 @@ export function registerManuscriptRoutes(r: RegisterRoute) {
     await engine.store.commit(`${params.id}: ${[body.status, body.lock && `lock ${body.lock}`].filter(Boolean).join(', ')}`);
     return sceneDetail(engine.store, params.id);
   });
+  r('POST', '/api/scenes/:id/review-characters', async ({engine,params,body}) => {
+    await engine.store.acknowledgeProfileReview(params.id,body.basis);
+    return sceneDetail(engine.store,params.id);
+  });
   r('POST', '/api/scenes/:id/mark-in-sync', ({ engine, params }) => (engine.store.markInSync(params.id), sceneDetail(engine.store, params.id)));
   r('POST', '/api/scenes/:id/write', ({ engine, params, server }) => server.job('write', (progress) => engine.pipeline.writeScene(params.id, { progress }).then((r) => ({ words: r.words, contradictions: r.extraction.contradictions, style: r.style }))));
   r('POST', '/api/scenes/:id/regenerate', ({ engine, params, body, server }) => server.job('regenerate', () => engine.pipeline.regenerate(params.id, body.mode === 'fresh' ? 'fresh' : 'minimal', body.change)));

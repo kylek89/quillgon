@@ -109,6 +109,7 @@ export type {
 };
 
 export interface SceneSummary {
+  characterReview?: { characters: { id: string; name: string }[]; basis: string } | null;
   id: string;
   card: SceneCard;
   act: string;
@@ -197,6 +198,7 @@ export interface Snapshot {
 }
 
 export interface SceneDetail {
+  characterReview?: { characters: { id: string; name: string }[]; basis: string } | null;
   id: string;
   card: SceneCard;
   prose: { meta: ProseMeta; body: string } | null;

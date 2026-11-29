@@ -1,9 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DEFAULT_AGENT_TIERS, type AgentSuite, type Book, type Intent, type WebAnswer } from '@quillgon/core';
+import { limitedSceneIntent, DEFAULT_AGENT_TIERS, type AgentSuite, type Book, type Intent, type WebAnswer } from '@quillgon/core';
 import type { ModelAdapter } from './adapter/structured.js';
 import * as A from './agents/index.js';
 import { builtinPrompt, intentBlock, loadPrompt, type AgentDef } from './agents/define.js';
+
+function restricted(limits?: { context_sources?: unknown; starting_facts?: string }) {
+  return limits?.context_sources !== undefined || limits?.starting_facts !== undefined;
+}
 
 export interface SuiteContext {
   projectDir?: string;
@@ -18,18 +22,18 @@ export class ModelSuite implements AgentSuite {
     private ctx: SuiteContext,
   ) {}
 
-  private system(def: AgentDef<unknown, unknown>): string {
+  private system(def: AgentDef<unknown, unknown>, limited: boolean): string {
     const book = this.ctx.book();
-    return [builtinPrompt(book.kind === 'novel' ? 'shared' : book.kind === 'guide' ? 'shared-guide' : 'shared-life'), intentBlock(this.ctx.intent(), book), loadPrompt(def.name, this.ctx.projectDir)].join('\n\n---\n\n');
+    return [builtinPrompt(book.kind === 'novel' ? 'shared' : book.kind === 'guide' ? 'shared-guide' : 'shared-life'), intentBlock(limited ? limitedSceneIntent(this.ctx.intent()) : this.ctx.intent(), book), loadPrompt(def.name, this.ctx.projectDir)].join('\n\n---\n\n');
   }
 
-  private async run<I, O>(def: AgentDef<I, O>, input: I, scene?: string): Promise<O> {
+  private async run<I, O>(def: AgentDef<I, O>, input: I, scene?: string, limited = false): Promise<O> {
     const parsed = def.input.parse(input);
     const tier = this.ctx.book().agents[def.name] ?? DEFAULT_AGENT_TIERS[def.name];
     return this.adapter.complete({
       agent: `${def.name}.${def.task}`,
       tier,
-      system: this.system(def as AgentDef<unknown, unknown>),
+      system: this.system(def as AgentDef<unknown, unknown>, limited),
       messages: [{ role: 'user', content: def.render(parsed) }],
       schema: def.output,
       schemaName: `${def.name}.${def.task}`,
@@ -62,18 +66,18 @@ export class ModelSuite implements AgentSuite {
   }
 
   interview: AgentSuite['interview'] = (i) => this.run(A.interviewer, i);
-  direct: AgentSuite['direct'] = (i) => this.run(A.director,i,i.target?.scene);
+  direct: AgentSuite['direct'] = (i) => this.run(A.director,i,i.target?.scene, i.limited_sources);
   plotPoints: AgentSuite['plotPoints'] = (i) => this.run(A.plannerPlotPoints, i);
   structures: AgentSuite['structures'] = (i) => this.run(A.plannerStructures, i);
   cards: AgentSuite['cards'] = (i) => this.run(A.plannerCards, i);
   encounters: AgentSuite['encounters'] = (i) => this.run(A.plannerEncounters, i);
-  write: AgentSuite['write'] = (i) => this.run(A.writer, i, i.card.id);
+  write: AgentSuite['write'] = (i) => this.run(A.writer, i, i.card.id, !!(i.context_sources || i.card.start_policy || this.ctx.book().start_policy));
   voice: AgentSuite['voice'] = (i) => this.run(A.voice, i, i.scene);
-  reviseLines: AgentSuite['reviseLines'] = (i) => this.run(A.reviseLines, i);
-  humanise: AgentSuite['humanise'] = (i) => this.run(A.humaniser, { ...i, skill: i.skill || this.humaniserSkill() });
-  extract: AgentSuite['extract'] = (i) => this.run(A.extractor, i, i.card.id);
-  reviseCard: AgentSuite['reviseCard'] = (i) => this.run(A.reviseCard, i, i.card.id);
-  reviseProse: AgentSuite['reviseProse'] = (i) => this.run(A.reviseProse, i, i.new_card.id);
+  reviseLines: AgentSuite['reviseLines'] = (i) => this.run(A.reviseLines, i, undefined, restricted(i.limits));
+  humanise: AgentSuite['humanise'] = (i) => this.run(A.humaniser, { ...i, skill: i.skill || this.humaniserSkill() }, undefined, restricted(i.limits));
+  extract: AgentSuite['extract'] = (i) => this.run(A.extractor, i, i.card.id, restricted(i));
+  reviseCard: AgentSuite['reviseCard'] = (i) => this.run(A.reviseCard, i, i.card.id, restricted(i.limits));
+  reviseProse: AgentSuite['reviseProse'] = (i) => this.run(A.reviseProse, i, i.new_card.id, restricted(i));
   read: AgentSuite['read'] = (i) => this.run(A.reader, i, i.scene);
   continuity: AgentSuite['continuity'] = (i) => this.run(A.continuity, i, i.b.id);
   judge: AgentSuite['judge'] = (i) => this.run(A.judge, i);

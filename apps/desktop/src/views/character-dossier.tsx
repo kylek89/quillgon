@@ -36,6 +36,7 @@ export function CharacterDossier({ character, scenes }: { character: string; sce
   const dirty = editing && (JSON.stringify(draft) !== JSON.stringify(initial) || (scene && (
     reason !== (view?.current?.reason ?? '') || JSON.stringify(until) !== JSON.stringify(view?.current?.until ?? {}) || Object.keys(quotes).length > 0)));
   useUnsavedChanges(!!dirty, 'character dossier edits');
+  const pending = scenes.filter(s => s.characterReview?.characters.some(c => c.id === character));
   const fields = characterFields.filter(f => f.group === group);
   const changeTrait = (key: Trait, value: string) => setDraft(old => ({ ...old, [key]: value }));
   const edit = () => {
@@ -54,6 +55,9 @@ export function CharacterDossier({ character, scenes }: { character: string; sce
   }
   return <section className="card stack lg" aria-label="Character dossier">
     <div className="card-head"><h3 className="grow">Character dossier</h3><Button onClick={() => go('evidence', character)}>Beliefs and relationships</Button></div>
+    {!!pending.length && <details><summary>{pending.length} {pending.length === 1 ? 'scene' : 'scenes'} to review</summary>
+      <ul>{pending.map(s => <li key={s.id}><Button onClick={() => go('scene',s.id)}>{s.card.title || s.id}</Button></li>)}</ul>
+    </details>}
     <Field label="Character at"><select className="select" value={scene} disabled={editing || busy} onChange={e => { setScene(e.target.value); setNotice(''); }}>
       <option value="">Story start</option>
       {scenes.map((s, i) => <option value={s.id} key={s.id}>{i + 1}. {s.card.title || s.id}</option>)}

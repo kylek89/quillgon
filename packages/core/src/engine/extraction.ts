@@ -1,31 +1,28 @@
-import type { AgentSuite, ExtractInput, ExtractOutput } from '../agents/contracts.js';
-import { relevantFacts } from '../scope.js';
+import type { AgentSuite, ExtractInput, ExtractOutput, WriterInput } from '../agents/contracts.js';
+import { previewWritingContext, sceneLimits, writingContext } from '../retrieval.js';
 import type { Contradiction, Fact, SceneCard, StateSnapshot } from '../schemas/index.js';
 import type { GraphStore } from '../store.js';
-import { sceneOrder, stateBefore } from '../project.js';
+import { sceneOrder } from '../project.js';
 import { factsDiff } from '../impact.js';
 import { uniq } from '../util.js';
 import { obligationStatusAfter } from '../obligations.js';
 
-export function extractInput(store: GraphStore, sceneId: string, prose?: string): ExtractInput {
+export function extractInput(store: GraphStore, sceneId: string, prose?: string, context = previewWritingContext(store,sceneId)): ExtractInput {
   const p = store.project;
   const s = store.scene(sceneId);
   const order = sceneOrder(p);
   const text = prose ?? s.prose?.body ?? '';
-  const statesBefore = s.card.characters.map((c) => ({ character: c, snapshot: stateBefore(p, c, sceneId, order)?.snapshot ?? null }));
+  const restricted = !!(context.context_sources || s.card.start_policy || p.book.start_policy);
+  const cast = new Set([s.card.pov, ...s.card.characters]);
   return {
-    card: s.card,
-    prose: text,
-    characters: [...p.characters.values()].map((c) => ({ id: c.id, name: c.bio.name, aliases: c.bio.aliases })),
-    // The glossary the prose is most likely to touch, so known facts keep their ids.
-    facts: relevantFacts(p, {
-      must: [...s.card.reveals, ...s.card.mentions.map((m) => m.fact), ...statesBefore.flatMap((b) => b.snapshot?.knows ?? [])],
-      query: `${s.card.purpose} ${s.card.outcome} ${text.slice(0, 6000)}`,
-    }),
-    locations: p.locations.locations.map((l) => ({ id: l.id, name: l.name })),
-    states_before: statesBefore,
-    obligations: [...p.obligations.values()].filter(
-      (o) => s.card.sets_up.includes(o.id) || s.card.pays_off.includes(o.id) || (o.status === 'open' && o.setup_scene && order.indexOf(o.setup_scene) < order.indexOf(sceneId)),
+    ...sceneLimits(context, p.book.start_policy),
+    card: s.card, prose: text,
+    characters: [...p.characters.values()].filter(c => !restricted || cast.has(c.id)).map(c => ({ id: c.id, name: c.bio.name, aliases: c.bio.aliases })),
+    facts: context.facts,
+    locations: p.locations.locations.filter(l => !restricted || l.id === s.card.location).map(l => ({ id: l.id, name: l.name })),
+    states_before: context.states.map(({character,snapshot}) => ({character,snapshot})),
+    obligations: restricted ? [] : [...p.obligations.values()].filter(
+      (o) => s.card.sets_up.includes(o.id) || s.card.pays_off.includes(o.id) || (o.status === 'open' && o.setup_scene && order.slice(0,order.indexOf(sceneId)).includes(o.setup_scene)),
     ),
   };
 }
@@ -70,8 +67,8 @@ export interface ExtractionResult {
 }
 
 /** Run the extractor and compute everything, without writing. */
-export async function runExtraction(store: GraphStore, agents: AgentSuite, sceneId: string, prose?: string): Promise<ExtractionResult> {
-  const input = extractInput(store, sceneId, prose);
+export async function runExtraction(store: GraphStore, agents: AgentSuite, sceneId: string, prose?: string, context?: WriterInput): Promise<ExtractionResult> {
+  const input = extractInput(store, sceneId, prose, context ?? await writingContext(store, sceneId));
   const output = await agents.extract(input);
   const s = store.scene(sceneId);
   const facts = output.facts;
@@ -87,7 +84,7 @@ export async function runExtraction(store: GraphStore, agents: AgentSuite, scene
       knows,
       wants: st.wants ?? before?.wants ?? '',
       feels: { ...(before?.feels ?? {}), ...st.feels },
-      location: st.location ?? before?.location ?? s.card.location,
+      location: st.location ?? before?.location ?? null,
       alive: st.alive,
     };
   }
@@ -97,19 +94,18 @@ export async function runExtraction(store: GraphStore, agents: AgentSuite, scene
   const mentions = facts.filter((f) => f.predicate === 'mentions').map((f) => ({ character: f.subject, fact: f.object }));
   if (mentions.length || s.card.mentions.length) proposedCard.mentions = mentions;
   proposedCard.deltas = output.states.map((st) => {
-    const prevDelta = s.card.deltas.find((d) => d.character === st.character);
     return {
       character: st.character,
       learns: st.learns,
       forgets: st.forgets,
-      ...(st.location ? { location: st.location } : prevDelta?.location ? { location: prevDelta.location } : {}),
-      ...(prevDelta?.wants ? { wants: prevDelta.wants } : {}),
+      ...(st.location ? { location: st.location } : {}),
+      ...(st.wants ? { wants: st.wants } : {}),
       ...(!st.alive ? { dies: true } : {}),
     };
   });
   const present = uniq([...s.card.characters, ...output.states.map((st) => st.character)]).filter((c) => store.project.characters.has(c));
   proposedCard.characters = present;
-  const revealed = uniq(output.states.flatMap((st) => st.learns)).filter((f) => !input.states_before.every((b) => b.snapshot?.knows.includes(f)));
+  const revealed = uniq(output.states.flatMap((st) => st.learns)).filter((f) => (!input.states_before.length || !input.states_before.every((b) => b.snapshot?.knows.includes(f))));
   proposedCard.reveals = uniq([...s.card.reveals.filter((f) => revealed.includes(f) || facts.some((x) => x.object === f)), ...revealed.filter((f) => !s.card.reveals.includes(f) && card_isNew(store, sceneId, f))]);
 
   return { scene: sceneId, output, facts, diff, contradictions, proposedCard, states };
@@ -130,6 +126,12 @@ function card_isNew(store: GraphStore, sceneId: string, fact: string): boolean {
 export function applyExtraction(store: GraphStore, r: ExtractionResult, opts: { adoptCard?: boolean } = {}) {
   const p = store.project;
   store.addFacts(r.output.new_facts);
+  // Remove stale snapshots when a rewrite drops a former participant or a legacy card prediction.
+  for (const ch of p.characters.values()) if (ch.state[r.scene] && !ch.state[r.scene].author_set && !r.states[ch.id]) {
+    const state = {...ch.state};
+    delete state[r.scene];
+    store.saveCharacterState(ch.id,state);
+  }
   for (const [ch, snap] of Object.entries(r.states)) {
     const entry = p.characters.get(ch);
     if (!entry) continue;

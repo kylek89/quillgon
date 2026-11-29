@@ -376,6 +376,7 @@ export function StatusBar() {
   }, []);
   if (!project) return null;
   const sync = project.totals.bySync;
+  const reviews = project.scenes.filter(s => s.characterReview).length;
   const out = (sync.card_ahead ?? 0) + (sync.prose_ahead ?? 0) + (sync.conflict ?? 0);
   const issues = project.continuity.mechanical.length + project.continuity.model.length;
   const job = jobs[jobs.length - 1];
@@ -398,8 +399,8 @@ export function StatusBar() {
       )}
       <span className="grow" />
       <span className="item" title="Scenes whose card and prose disagree">
-        {out ? <AlertTriangle style={{ color: 'var(--warning)' }} /> : <ShieldCheck style={{ color: 'var(--success)' }} />}
-        {out ? `${out} out of sync` : 'All in sync'}
+        {out || reviews ? <AlertTriangle style={{ color: 'var(--warning)' }} /> : <ShieldCheck style={{ color: 'var(--success)' }} />}
+        {[out && `${out} out of sync`, reviews && `${reviews} to review`].filter(Boolean).join(' · ') || 'All in sync'}
       </span>
       <span className="item" title="Open continuity issues">
         <CircleAlert style={{ color: issues ? 'var(--danger)' : undefined }} />

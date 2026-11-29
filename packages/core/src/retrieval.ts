@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { Id } from './schemas/index.js';
+import { Id, type SceneCard } from './schemas/index.js';
+import { limitedSceneIntent, writerContext } from './context.js';
 import { PassageCitation,SourceKind } from './source-fields.js';
 import { approvedEdition,readApprovedRevision } from './edition.js';
 import { currentSource,pinCurrentSource,preserveSource,savedSource,sourceFile,type SourceText } from './citations.js';
@@ -182,6 +183,17 @@ export const assignedContext = (store: GraphStore,scene: string) => {
   const file = 'sources/scene-context/' + Id.parse(scene) + '.json', raw = currentFile(store.dir,file);
   return { file,raw,id: raw ? z.uuid().parse(JSON.parse(raw)) : null };
 };
+/** A source assignment can freeze a dossier or omit it entirely. Only a live dossier follows profile edits. */
+export function assignedProfileScope(dir: string, scene: string, character: string, hasStart: boolean) {
+  const raw = currentFile(dir,'sources/scene-context/' + Id.parse(scene) + '.json');
+  if (!raw) return 'default';
+  const stored = currentFile(dir,reportFile(JSON.parse(raw)));
+  const {policy} = receipt.parse(JSON.parse(stored ?? 'null'));
+  return policy.perspective === 'pov' && (hasStart || policy.edition === 'working') &&
+    (!policy.sources || policy.sources.includes('character')) &&
+    !policy.exclude.some(e => e.kind === 'character' && e.key === character) ? 'entering' : 'excluded';
+}
+
 export async function assignContext(store: GraphStore,id: string,raw: unknown) {
   const { use,previous } = z.object({ use:z.boolean(),previous:z.uuid().nullable() }).parse(raw), r = getContext(store,id);
   if (!r.policy.scene || r.policy.perspective === 'author') throw new Error('Choose a reader or viewpoint policy for the scene writer.');
@@ -198,7 +210,36 @@ export async function writerRetrieval(store: GraphStore,scene: string,base: Writ
   const current = await saveContext(store,{ policy:previous.policy,query:previous.query });
   // Each writing run rechecks eligibility and preserves the exact excerpts it received.
   const fresh = getContext(store,current.id);
-  return { ...base,intent:{ ...base.intent,premise:'',ending_type:'',notes:'',themes:[] },previous_prose:null,story_so_far:base.card.start_policy?.facts ?? store.book.start_policy?.facts ?? '',
+  return applySourceScope(store,base,fresh);
+}
+
+function applySourceScope(store: GraphStore,base: WriterInput,fresh: ReturnType<typeof getContext>): WriterInput {
+  return { ...base,intent:limitedSceneIntent(base.intent),previous_prose:null,story_so_far:base.card.start_policy?.facts ?? store.book.start_policy?.facts ?? '',
     recent_cards:[],states:[],facts:[],voices:[],character_profiles:[],timeline_events:[],claims:[],threads:[],similar_scenes:[],obligations:{ plant:[],pay:[],keep_open:[] },
-    context_sources:fresh.slots.map((slot,i) => ({ title:slot.title,passage:fresh.passages[i],boundary:slot.boundary,receipt:current.id })) };
+    context_sources:fresh.slots.map((slot,i) => ({ title:slot.title,passage:fresh.passages[i],boundary:slot.boundary,receipt:fresh.id })) };
+}
+
+/** Inspect eligible sources without committing a model-run receipt. */
+export function previewWritingContext(store: GraphStore,scene: string) {
+  const base = writerContext(store.project,scene,null);
+  const {id} = assignedContext(store,scene);
+  if (!id) return base;
+  const previous = getContext(store,id);
+  const fresh = contextPreview(store,{policy:previous.policy,query:previous.query});
+  const passages = fresh.slots.map(s => savedSource(store.dir,s.citation).passage.slice(s.citation.start,s.citation.end));
+  return applySourceScope(store,base,{...fresh,passages});
+}
+
+/** Build the scene once, including its story start and the author's assigned source policy. */
+export function writingContext(store: GraphStore, scene: string, card?: SceneCard) {
+  return writerRetrieval(store, scene, writerContext(store.project, scene, store.index, card));
+}
+export function sceneLimits(input: WriterInput, bookPolicy?: SceneCard['start_policy']) {
+  const { encounter_settings, timeline_events, claims, context_sources, character_profiles, voices } = input;
+  const policy = input.card.start_policy ?? bookPolicy;
+  return { encounter_settings, timeline_events, claims, context_sources, character_profiles, voices,
+    starting_passage: policy && input.previous_prose ? input.previous_prose : undefined, starting_facts: policy?.facts, hard_rules: input.intent.hard_rules };
+}
+export function revisionContext(input: WriterInput, bookPolicy?: SceneCard['start_policy']) {
+  return { intent: input.intent, states: input.states, facts: input.facts, ...sceneLimits(input, bookPolicy) };
 }

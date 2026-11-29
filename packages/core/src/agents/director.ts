@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Id } from '../schemas/index.js';
+import { EncounterSettings, EncounterPlan, Id } from '../schemas/index.js';
 import { Discovery,DiscoveryCounts } from '../discovery-fields.js';
 export const DirectorMode = z.enum(['discuss','revise','continue','compare','discover']);
 export const DirectorWorkspace = z.object({
@@ -9,12 +9,15 @@ export const DirectorWorkspace = z.object({
 });
 export type DirectorWorkspace = z.infer<typeof DirectorWorkspace>;
 export const DirectorInput = z.object({
+  limited_sources: z.boolean().optional(),
   workspace: DirectorWorkspace.optional(),
   procedures:z.array(z.object({id:z.uuid(),instruction:z.string().max(400)})).max(8).optional(),
   mode: DirectorMode, message: z.string().min(1).max(5000), history: z.array(z.string().max(700)).max(6),
   sources: z.array(z.object({ slot: z.number().int().positive(),title: z.string(),text: z.string().max(8500) })).max(12),
   target: z.object({ scene: Id,pov: Id,povMode: z.string(),tense: z.string(),cast: z.array(Id),direction: z.string().max(3000),
-    character_direction: z.string().max(3000),before: z.string().max(1200),after: z.string().max(600),
+    encounter: z.object({ settings: EncounterSettings, plan: EncounterPlan.optional() }).optional(),
+    hard_rules: z.array(z.string()).optional(),
+    character_direction: z.string(),before: z.string().max(1200),after: z.string().max(600),
     passage: z.string().max(8500),words: z.number().int().nonnegative().nullable(),sceneLimit: z.number().int().positive().nullable() }).nullable(),
   options: z.number().int().min(1).max(8),
   quantities: DiscoveryCounts.optional(),

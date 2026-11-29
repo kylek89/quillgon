@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { castStarterVoices, characterFields, CharacterChange, TraitValues, type Trait } from './character-fields.js';
-import { paths, type CharacterEntry, type Project } from './project.js';
+import { paths, sceneNarration, type CharacterEntry, type Project } from './project.js';
+import { storyStart } from './story-start.js';
+import { assignedProfileScope } from './retrieval.js';
 import { storyChronology } from './chronology.js';
 import { approvedEdition, readApprovedRevision } from './edition.js';
 import type { CharacterVoice } from './schemas/index.js';
@@ -100,7 +102,7 @@ export async function saveCharacterProfile(store: GraphStore, id: string, scene:
       ...(Object.keys(expiry).length ? { until: expiry } : {}), ...(Object.keys(evidence).length ? { evidence } : {}) };
     else delete history[scene];
     store.saveCharacterDevelopment(id, history);
-    await store.commit('Character development for ' + character.bio.name + ' at ' + scene, { files: [paths.development(id)] });
+    await store.commit('Character development for ' + character.bio.name + ' at ' + scene, { files: [paths.development(id), ...store.profileReviewFiles(id)] });
   } else {
     const bio = structuredClone(character.bio);
     const voice = structuredClone(character.voice);
@@ -119,7 +121,7 @@ export async function saveCharacterProfile(store: GraphStore, id: string, scene:
       else delete map[key];
     }
     store.saveCharacter({ bio, voice });
-    await store.commit('Edit starting character profile for ' + bio.name, { files: [paths.bio(id), paths.voice(id)] });
+    await store.commit('Edit starting character profile for ' + bio.name, { files: [paths.bio(id), paths.voice(id), ...store.profileReviewFiles(id)] });
   }
 }
 
@@ -145,6 +147,8 @@ export function sceneCharacterVoices(p: Project, scene: string, cast: string[], 
 }
 
 export function sceneCharacterDescriptions(p: Project, scene: string, cast: string[], pov: string, order = profileSceneOrder(p)) {
+  const card = p.scenes.get(scene)?.card;
+  const omniscient = (card ? sceneNarration(p.book,card).pov_mode : p.book.pov_mode) === 'third-omniscient';
   const descriptions: { character: string; name: string; details: string }[] = [];
   const selected = [...new Set([pov, ...cast])];
   const perCharacter = Math.min(1400, Math.floor(3200 / selected.length));
@@ -153,11 +157,11 @@ export function sceneCharacterDescriptions(p: Project, scene: string, cast: stri
     if (!c) continue;
     const traits = effective(c, baseline(c, p), order, scene);
     const visible = characterFields.filter(f => f.group !== 'Voice' && traits[f.key] &&
-      (f.group !== 'Psychology' || id === pov || p.book.pov_mode === 'third-omniscient'));
+      (f.group !== 'Psychology' || id === pov || omniscient));
     const allowance = Math.max(24, Math.floor(perCharacter / Math.max(1, visible.length)));
     const changes = c.development?.[scene]?.traits ?? {};
     const turns = characterFields.filter(f => changes[f.key] !== undefined &&
-      (f.group !== 'Psychology' || id === pov || p.book.pov_mode === 'third-omniscient'))
+      (f.group !== 'Psychology' || id === pov || omniscient))
       .map(f => f.label + ' becomes ' + (changes[f.key] || 'unspecified')).join('; ');
     const starting = visible.map(f => f.label + ': ' + traits[f.key]!.slice(0, allowance)).join('\n');
     const transition = turns ? 'Change during this scene: ' + turns.slice(0, Math.floor(perCharacter / 2)) + '\n' : '';
@@ -165,4 +169,36 @@ export function sceneCharacterDescriptions(p: Project, scene: string, cast: stri
     if (details) descriptions.push({ character: id, name: c.bio.name, details });
   }
   return descriptions;
+}
+
+/** Compare the effective direction before and after one edit, including turns inside the scene. */
+export function changedProfileReviews(p: Project, next: CharacterEntry) {
+  const previous = p.characters.get(next.id);
+  const reviews = { ...previous?.reviews };
+  if (!previous || p.book.kind !== 'novel') return reviews;
+  const after = { ...p, characters: new Map(p.characters).set(next.id, next) };
+  const order = profileSceneOrder(p);
+  const beforeBase = baseline(previous, p), afterBase = baseline(next, after);
+  for (const id of order) {
+    const scene = p.scenes.get(id)!;
+    const {card} = scene;
+    if (!scene.prose?.body || ![card.pov,...card.characters].includes(next.id)) continue;
+    const policy = card.start_policy ?? p.book.start_policy;
+    const source = assignedProfileScope(p.dir,id,next.id,!!policy);
+    if ((policy && !policy.useCharacters) || source === 'excluded' ||
+      (source === 'entering' && (next.bio.sensitive || next.bio.consent === 'objected'))) continue;
+    const scope = policy ? storyStart(p,id).order : order;
+    const fields = characterFields.filter(f => f.group !== 'Psychology' || next.id === card.pov || (source === 'default' && sceneNarration(p.book, card).pov_mode === 'third-omniscient'));
+    const fingerprint = (entry: CharacterEntry, initial: TraitValues) => {
+      const entering = effective(entry,initial,scope,id);
+      const changes = source === 'entering' ? {} : entry.development?.[id]?.traits ?? {};
+      return hashValue([entry.bio.name, fields.map(({key}) => [key,entering[key] || '',changes[key] ?? null])]);
+    };
+    const before = fingerprint(previous,beforeBase), current = fingerprint(next,afterBase);
+    if (before === current) continue;
+    const original = reviews[id]?.original ?? before;
+    if (original === current) delete reviews[id];
+    else reviews[id] = { original, current };
+  }
+  return reviews;
 }

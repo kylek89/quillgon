@@ -81,7 +81,7 @@ export function SceneEditor({ id }: { id: string }) {
     save: (key, body, { keepalive }) => put<SceneDetail>(`/scenes/${key}/prose`, { body }, { keepalive }),
     onSaved: (d, key) => {
       failureShown.current = false;
-      if (key === id && mounted.current) setDetailRef.current((cur) => (cur ? { ...cur, prose: d.prose, sync: d.sync } : cur));
+      if (key === id && mounted.current) setDetailRef.current((cur) => (cur ? { ...cur, prose: d.prose, sync: d.sync, characterReview:d.characterReview } : cur));
       markSaved();
     },
     onError: (e, key, retry) => {
@@ -538,6 +538,14 @@ export function SceneEditor({ id }: { id: string }) {
             </div>
 
             {busy && <div style={{ marginBottom: 20 }}><Working job={job} fallback={busy} /></div>}
+            {detail.characterReview && <section className="card stack" aria-label="Character review">
+              <strong>Review character changes</strong>
+              <p>Read this passage against the updated character direction.</p>
+              <div className="btn-row">{detail.characterReview.characters.map(c => <Button key={c.id} size="sm" onClick={() => go('characters',c.id)}>{c.name}</Button>)}</div>
+              <div><Button disabled={!!busy || cardDirty || prose.hasUnsaved()} onClick={() => withBusy('Reviewing characters', async () => {
+                await post('/scenes/' + id + '/review-characters', {basis:detail.characterReview!.basis});
+              })}>Mark characters reviewed</Button></div>
+            </section>}
             {!p.life && <SyncBanner state={sync} busy={!!busy} onReadBack={readBack} onRevise={() => regenerate('minimal')} onFresh={() => regenerate('fresh')} onKeep={() => withBusy('Marking', async () => void (await post(`/scenes/${id}/mark-in-sync`)))} cardDirty={cardDirty} />}
             {detail.facts?.contradictions.length ? (
               <div className="banner warning">

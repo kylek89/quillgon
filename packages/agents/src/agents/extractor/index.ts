@@ -1,3 +1,4 @@
+import { sceneLimitsPrompt } from '../scene-limits.js';
 import { ExtractInput, ExtractOutput } from '@quillgon/core';
 import { defineAgent, json } from '../define.js';
 
@@ -9,6 +10,8 @@ export const extractor = defineAgent({
   render: (i) =>
     [
       `# Extract scene ${i.card.id}`,
+      'Record only changes supported by this passage. A forecast, starting fact, or character direction is context and cannot establish that an event occurred. Report a disagreement if the passage crosses an author boundary.',
+      sceneLimitsPrompt(i),
       json('Characters', i.characters),
       json('Fact glossary', i.facts),
       json('Locations', i.locations),

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ZodType } from 'zod';
-import { ProfileHistory } from './character-fields.js';
+import { ProfileHistory, ProfileReviews } from './character-fields.js';
 import {
   Book,
   CharacterBio,
@@ -51,6 +51,7 @@ export interface CharacterEntry {
   voice: CharacterVoice;
   state: CharacterState;
   development?: ProfileHistory;
+  reviews?: ProfileReviews;
 }
 
 export interface StyleFiles {
@@ -110,6 +111,7 @@ export const paths = {
   styleSheet: 'style/style.yaml',
   bio: (id: string) => `characters/${id}/bio.md`,
   voice: (id: string) => `characters/${id}/voice.md`,
+  profileReviews: (id: string) => `characters/${id}/reviews.yaml`,
   development: (id: string) => `characters/${id}/development.yaml`,
   state: (id: string) => `characters/${id}/state.yaml`,
   card: (id: string) => `scenes/${id}/card.yaml`,
@@ -327,7 +329,8 @@ export function loadProject(dir: string): LoadResult {
     const voice = mdFile(CharacterVoice, paths.voice(id), parsers.voice, {}) ?? CharacterVoice.parse({});
     const state = yamlFile(CharacterState, paths.state(id), {}) ?? {};
     const development = yamlFile(ProfileHistory, paths.development(id), {}) ?? {};
-    characters.set(id, { id, bio, voice, state, development });
+    const reviews = yamlFile(ProfileReviews, paths.profileReviews(id), {}) ?? {};
+    characters.set(id, { id, bio, voice, state, development, reviews });
   }
 
   const scenes = new Map<string, SceneEntry>();

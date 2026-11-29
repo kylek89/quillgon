@@ -7,6 +7,8 @@ import {
   obligationIssues,
   readStyleStatus,
   Ripple,
+  assignedContext,
+  sceneOpeningStates,
   sceneOrder,
   scenePlaces,
   sceneSync,
@@ -52,6 +54,7 @@ export async function projectSnapshot(engine: Engine) {
       words: s.prose ? s.prose.meta.word_count || wordCount(s.prose.body) : 0,
       excerpt: s.prose ? excerpt(s.prose.body) : '',
       sync: sceneSync(s).state,
+      characterReview: store.sceneProfileReview(id),
       contradictions: s.facts?.contradictions ?? [],
       issues: issuesByScene.get(id) ?? [],
       engagement: reader?.engagement.find((e) => e.scene === id)?.engagement ?? null,
@@ -128,19 +131,20 @@ export function sceneDetail(store: GraphStore, id: string) {
   const s = store.scene(id);
   const order = sceneOrder(p);
   const idx = order.indexOf(id);
+  const limited = s.card.start_policy || p.book.start_policy || assignedContext(store,id).id;
   return {
     id,
     card: s.card,
     prose: s.prose,
     facts: s.facts,
     sync: sceneSync(s),
+    characterReview: store.sceneProfileReview(id),
     prev: idx > 0 ? order[idx - 1] : null,
     next: idx >= 0 && idx < order.length - 1 ? order[idx + 1] : null,
     notes: s.notes?.notes ?? [],
-    states: s.card.characters.map((c) => ({
-      character: c,
-      before: store.stateBefore(c, id)?.snapshot ?? null,
-      after: p.characters.get(c)?.state[id] ?? null,
+    states: (idx >= 0 && !limited ? sceneOpeningStates(p,id) : []).map(({character,snapshot}) => ({
+      character, before: snapshot,
+      after: p.characters.get(character)?.state[id] ?? null,
     })),
   };
 }

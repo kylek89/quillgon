@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { canonical, sha } from './util.js';
 
-const relative = z.string().max(500).regex(/^(?:(?:style\/style|book|structure|timeline|facts|locations)\.yaml|scenes\/[a-z0-9-]+\/(?:card\.yaml|prose\.md|identity\.json)|characters\/[a-z0-9-]+\/(?:bio\.md|voice\.md|development\.yaml|state\.yaml)|research\/(?:library\.yaml|uploads\/[a-z0-9-]+\.(?:md|txt))|(?:edition|canon|operations|sources)\/(?:[a-zA-Z0-9-]+\/)*[a-zA-Z0-9-]+\.(?:json|yaml))$/);
+const relative = z.string().max(500).regex(/^(?:(?:style\/style|book|structure|timeline|facts|locations)\.yaml|scenes\/[a-z0-9-]+\/(?:card\.yaml|prose\.md|identity\.json)|characters\/[a-z0-9-]+\/(?:bio\.md|voice\.md|development\.yaml|reviews\.yaml|state\.yaml)|research\/(?:library\.yaml|uploads\/[a-z0-9-]+\.(?:md|txt))|(?:edition|canon|operations|sources)\/(?:[a-zA-Z0-9-]+\/)*[a-zA-Z0-9-]+\.(?:json|yaml))$/);
 const change = z.object({ file: relative, before: z.string().nullable(), after: z.string().nullable() });
 export type FileChange = z.infer<typeof change>;
 const batch = z.object({ id: z.uuid(), files: z.array(change).min(1) });

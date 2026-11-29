@@ -607,19 +607,26 @@ export class OfflineSuite implements AgentSuite {
       const names = [c?.name.split(' ')[0], ...(c?.aliases ?? [])].filter((x): x is string => !!x);
       return !names.length || names.some((n) => prose.includes(n));
     };
-    const present = card.characters.filter(named);
+    const present = [...new Set([card.pov,...card.characters])].filter(named);
+    const lower = prose.toLowerCase();
+    const located = (id: string) => [id.replace(/-/g,' '), input.locations.find(l => l.id === id)?.name]
+      .some(name => !!name && lower.includes(name.toLowerCase()));
+    const states = present.map(character => {
+      const delta = card.deltas.find(d => d.character === character);
+      const learns = [...new Set([...(delta?.learns ?? []), ...(character === card.pov ? card.reveals : [])])]
+        .filter(f => mentioned(prose,f,input.facts));
+      const location = [delta?.location, card.location].find(id => id && located(id)) ?? null;
+      const before = input.states_before.find(s => s.character === character)?.snapshot;
+      return { character, learns, forgets:[], location, wants:null, feels:{}, alive:before?.alive ?? true };
+    });
     const mentions = card.mentions.filter((m) => named(m.character) && mentioned(prose, m.fact, input.facts));
     const facts = [
       ...mentions.map((m) => ({ subject: m.character, predicate: 'mentions' as const, object: m.fact, confidence: 0.8 })),
-      ...card.deltas.filter((d) => present.includes(d.character)).flatMap((d) => d.learns.map((f) => ({ subject: d.character, predicate: 'knows' as const, object: f, confidence: 0.8 }))),
-      ...present.map((c) => ({ subject: c, predicate: 'located_at' as const, object: card.location, confidence: 0.9 })),
+      ...states.flatMap(s => s.learns.map(f => ({ subject:s.character, predicate:'knows' as const, object:f, confidence:0.8 }))),
+      ...states.flatMap(s => s.location ? [{ subject:s.character, predicate:'located_at' as const, object:s.location, confidence:0.9 }] : []),
     ];
     return {
-      facts,
-      states: present.map((c) => {
-        const d = card.deltas.find((x) => x.character === c);
-        return { character: c, learns: [...(d?.learns ?? []), ...(c === card.pov ? card.reveals.filter((r) => !(d?.learns ?? []).includes(r)) : [])], forgets: d?.forgets ?? [], location: d?.location ?? card.location, wants: d?.wants ?? null, feels: {}, alive: !d?.dies };
-      }),
+      facts, states,
       timeline: [],
       new_facts: [],
       contradictions: card.characters.filter((c) => !present.includes(c)).map((c) => ({ field: 'characters', card_says: `${c} is present`, prose_says: `${c} is never named` })),
@@ -877,7 +884,7 @@ function mentioned(prose: string, factId: string, facts: { id: string; statement
   const words = (statement.toLowerCase().match(/[a-z]{4,}/g) ?? []).slice(0, 8);
   const lower = prose.toLowerCase();
   const hits = words.filter((w) => lower.includes(w)).length;
-  return hits >= Math.min(2, words.length);
+  return words.length ? hits >= Math.min(2, words.length) : lower.includes(statement.toLowerCase());
 }
 
 /** A mechanical fix for an AI-writing habit, or null when it needs a writer. Only cuts and plain swaps. */

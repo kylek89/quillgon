@@ -19,9 +19,33 @@ export function EncounterPanel({ project }: { project: Snapshot }) {
   </section>;
 }
 
+export function EncounterSettingsForm({project, onSaved}: {project: Snapshot; onSaved: () => Promise<void>}) {
+  const saved = project.book.encounter_planner ?? defaults;
+  const [settings, setSettings] = useState(saved);
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  return (
+    <fieldset className="stack" disabled={busy}>
+      <legend>Encounter pacing</legend>
+      <label><input type="checkbox" checked={settings.enabled} onChange={e => setSettings({ ...settings, enabled: e.target.checked })} /> Enable for this adult novel</label>
+      {settings.enabled && <>
+        <p className="muted">Forecast one sex scene every {settings.interval || 2} chapters. Erotic tension can build in other chapters.</p>
+        <Field label="Chapters per encounter"><input className="input" type="number" min={1} max={50} value={settings.interval} onChange={e => setSettings({ ...settings, interval: Number(e.target.value) })} /></Field>
+        <Field label="Level of detail"><input className="input" maxLength={400} value={settings.explicitness} onChange={e => setSettings({ ...settings, explicitness: e.target.value })} /></Field>
+        <Field label="Author boundaries"><textarea className="textarea" maxLength={2000} value={settings.boundaries} onChange={e => setSettings({ ...settings, boundaries: e.target.value })} /></Field>
+      </>}
+      <div><Button disabled={!Number.isInteger(settings.interval) || settings.interval < 1 || settings.interval > 50} onClick={async () => {
+        setBusy(true); setError('');
+        try { await put('/encounters/settings', settings); await onSaved(); }
+        catch (e) { setError(message(e)); } finally { setBusy(false); }
+      }}>Save planner settings</Button></div>
+      {error && <p role="alert">{error}</p>}
+    </fieldset>
+  );
+}
+
 function EncounterWorkspace({ project }: { project: Snapshot }) {
   const { refresh, job: run } = useApp();
-  const [settings, setSettings] = useState(project.book.encounter_planner ?? defaults);
   const enabled = !!project.book.encounter_planner?.enabled;
   const [coverage, setCoverage] = useState<EncounterCoverage | null>(null);
   const [busy, setBusy] = useState(false);
@@ -30,6 +54,7 @@ function EncounterWorkspace({ project }: { project: Snapshot }) {
   const [revision, setRevision] = useState(0);
   const chapters = project.structure.acts.flatMap(a => a.chapters);
   const [chapter, setChapter] = useState(chapters[0]?.id ?? '');
+  const [kind, setKind] = useState<'tension'|'sex'>('sex');
   const [direction, setDirection] = useState('');
   const [goals, setGoals] = useState<EncounterPlan['goals']>([]);
   const [proposal, setProposal] = useState<EncounterProposal | null>(null);
@@ -64,22 +89,16 @@ function EncounterWorkspace({ project }: { project: Snapshot }) {
     setNotice(note);
   }
   return <div className="stack lg">
-    <fieldset className="stack" disabled={busy}>
-      <legend>Book settings</legend>
-      <label><input type="checkbox" checked={settings.enabled} onChange={e => setSettings({ ...settings, enabled: e.target.checked })} /> Enable for this adult novel</label>
-      {settings.enabled && <>
-        <Field label="Chapters per encounter"><input className="input" type="number" min={1} max={50} value={settings.interval} onChange={e => setSettings({ ...settings, interval: Number(e.target.value) })} /></Field>
-        <Field label="Level of detail"><input className="input" maxLength={400} value={settings.explicitness} onChange={e => setSettings({ ...settings, explicitness: e.target.value })} /></Field>
-        <Field label="Author boundaries"><textarea className="textarea" maxLength={2000} value={settings.boundaries} onChange={e => setSettings({ ...settings, boundaries: e.target.value })} /></Field>
-      </>}
-      <div><Button disabled={settings.interval < 1 || settings.interval > 50} onClick={() => act(async () => {
-        await put('/encounters/settings', settings); await saved('Planner settings saved.');
-      })}>Save planner settings</Button></div>
-    </fieldset>
+    <EncounterSettingsForm project={project} onSaved={() => saved('Planner settings saved.')} />
     {error && <p role="alert">{error}</p>}
     <p role="status">{busy ? 'Working…' : notice}</p>
     {enabled && <>
       <section><h3>Working outline coverage</h3>
+        {!!coverage?.forecasts.length && <ul>{coverage.forecasts.map(f => <li key={f.chapter}>
+          {chapters.find(c => c.id === f.chapter)?.title} · {f.kind === 'sex' ? 'Sex scene' : 'Erotic tension'} forecast
+          {f.scene && <> · <button className="text-btn" onClick={() => { setScene(f.scene!); setChapter(f.chapter); setKind(f.kind === 'tension' ? 'tension' : 'sex'); }}>{coverage.cards.find(c => c.id === f.scene)?.title ?? f.scene}</button></>}
+        </li>)}</ul>}
+        {coverage && <p>Designated sex scenes by chapter range</p>}
         {coverage && <ul>{coverage.windows.map(w => <li key={w.first}>Chapter {w.start}{w.end !== w.start ? '–' + w.end : ''} · {w.scenes.length ? w.scenes.map(id => coverage.cards.find(c => c.id === id)?.title || id).join(', ') : 'Uncovered'}</li>)}</ul>}
         {!chapters.length && <p>Add a chapter in Build to start planning.</p>}
         {!!coverage?.unplaced.length && <p>Unplaced scenes · {coverage.unplaced.map(id => coverage.cards.find(c => c.id === id)?.title || id).join(', ')}</p>}
@@ -90,10 +109,11 @@ function EncounterWorkspace({ project }: { project: Snapshot }) {
         <Field label="Chapter"><select className="select" value={chapter} onChange={e => setChapter(e.target.value)}>
           {chapters.map((c, i) => <option key={c.id} value={c.id}>{i + 1}. {c.title || c.id}</option>)}
         </select></Field>
+        <KindField value={kind} change={setKind} />
         <Field label="Scene direction"><textarea className="textarea" maxLength={2000} value={direction} onChange={e => setDirection(e.target.value)} /></Field>
         <GoalFields cast={project.characters.map(c => ({ id: c.id, name: c.bio.name }))} goals={goals} change={setGoals} />
         <div><Button disabled={!goals.length || goals.some(g => !g.goal.trim())} onClick={() => act(async () => {
-          const result = await run<EncounterProposal>('/encounters/propose', { chapter, direction, goals }, 'Plan encounters');
+          const result = await run<EncounterProposal>('/encounters/propose', { chapter, kind, direction, goals }, 'Plan encounters');
           setProposal(result); setChoice(result.options.recommended); setReason('');
         })}>Compare two encounters</Button></div>
         {proposal && proposal.request.chapter === chapter && <>
@@ -115,7 +135,7 @@ function EncounterWorkspace({ project }: { project: Snapshot }) {
           <option value="">Choose a scene</option>
           {coverage.cards.map(c => <option key={c.id} value={c.id}>{c.id} · {c.title || 'Untitled'}{coverage.unplaced.includes(c.id) && ' · Unplaced'}</option>)}
         </select></Field>
-        {selected && <ScenePlan key={selected.id + selected.base} card={selected} project={project} onSave={saved} />}
+        {selected && <ScenePlan key={selected.id + selected.base} forecast={coverage.forecasts.find(f => f.scene === selected.id)?.kind === 'tension' ? 'tension' : 'sex'} card={selected} project={project} onSave={saved} />}
       </section>}
     </>}
   </div>;
@@ -148,6 +168,12 @@ function ApprovedCoverage({ coverage }: { coverage: EncounterCoverage }) {
   </section>;
 }
 
+function KindField({value,change}: {value:'tension'|'sex'; change:(value:'tension'|'sex') => void}) {
+  return <Field label="Encounter type"><select className="select" value={value} onChange={e => change(e.target.value as 'tension'|'sex')}>
+    <option value="tension">Erotic tension</option><option value="sex">Sex scene</option>
+  </select></Field>;
+}
+
 type Goals = EncounterPlan['goals'];
 function GoalFields({ cast, goals, change }: { cast: { id: string; name: string }[]; goals: Goals; change: (goals: Goals) => void }) {
   return <fieldset className="stack"><legend>Participants and goals</legend>
@@ -162,9 +188,9 @@ function GoalFields({ cast, goals, change }: { cast: { id: string; name: string 
   </fieldset>;
 }
 
-function ScenePlan({ card, project, onSave }: { card: EncounterCoverage['cards'][number]; project: Snapshot; onSave: (notice: string) => Promise<void> }) {
+function ScenePlan({ card, forecast, project, onSave }: { forecast:'tension'|'sex'; card: EncounterCoverage['cards'][number]; project: Snapshot; onSave: (notice: string) => Promise<void> }) {
   const { go } = useApp();
-  const [plan, setPlan] = useState<EncounterPlan>(card.plan ?? { purpose: '', goals: [], reason: '' });
+  const [plan, setPlan] = useState<EncounterPlan>(card.plan ?? { kind:forecast, purpose: '', goals: [], reason: '' });
   const [draft, setDraft] = useState<Draft>(null);
   const [observation, setObservation] = useState('');
   const [error, setError] = useState('');
@@ -179,6 +205,7 @@ function ScenePlan({ card, project, onSave }: { card: EncounterCoverage['cards']
     await put(url, { base: card.base, plan: next }); await onSave('Scene plan saved.');
   }
   return <fieldset className="stack" disabled={busy}><legend>{card.title || card.id}</legend>
+    <KindField value={plan.kind ?? 'sex'} change={kind => setPlan({...plan,kind})} />
     <Field label="Intended relationship or plot change"><textarea className="textarea" value={plan.purpose} maxLength={2000} onChange={e => setPlan({ ...plan, purpose: e.target.value })} /></Field>
     <GoalFields cast={project.characters.filter(c => [card.pov, ...card.characters].includes(c.id)).map(c => ({ id: c.id, name: c.bio.name }))}
       goals={plan.goals} change={goals => setPlan({ ...plan, goals })} />
