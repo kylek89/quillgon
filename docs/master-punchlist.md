@@ -1,0 +1,56 @@
+# Quillgon fork master punchlist
+
+The [adoption review](epilogue-adoption-review.md) defines the full acceptance criteria for each QG-EP item. This checklist groups implementation work into batches. After implementing a batch, run its focused regressions and exercise its normal application entry points in Docker. Record the commands and observed results below. Check an item when its full acceptance criteria pass, including applicable Windows release checks.
+
+## A. Runtime and baseline
+
+- [ ] Run Quillgon and its offline test workflows in an isolated Compose project. Publish the UI on loopback and persist books across container replacement.
+- [ ] QG-EP-000. Fix Windows ripple rollback, eval timing, the default-cards race, and hook warnings. Run the full offline suite and the new-book browser flow twice from a fresh Windows checkout. Add Windows CI.
+- [ ] QG-EP-001. Decide all six post-default commits and the older desktop fixes, integrate the selected changes, and establish the fork's stable branch and upstream sync procedure.
+- [ ] QG-EP-002. Split server route registration and CLI commands along domain boundaries and keep new workspace views in their own modules.
+
+## B. Authoring and the erotic scene planner
+
+- [ ] QG-EP-027. Enable the planner per adult novel. Mark existing cards, count rolling chapter coverage, expose unplaced cards, compare encounter options, save the chosen reason, and pass purpose and boundaries to the writer. Exercise repeated chapter names and out-of-order planning. Verify the approved coverage view with batch C. Include participant goals and a post-draft review of the intended relationship change.
+
+## C. Library, editions, and recovery
+
+- [ ] QG-EP-003. Assign stable book IDs, register and relocate folders, order and fork books, recover trash, and preview series membership changes.
+- [ ] QG-EP-005. Pin approved text and placement to immutable revisions and preserve original/import/copy identity through edits, renames, archive, and restore.
+- [ ] QG-EP-004. Snapshot and restore books and series with checksums, retention, diagnostics, and crash recovery. Repair a historical citation while keeping the later draft.
+- [ ] QG-EP-006. Persist runs, individual calls, partial progress and retry state. Recover after restart and announce completion across views.
+- [ ] QG-EP-007. Configure device credentials, provider profiles, probes and task-specific routes, with bounded fallback and portable book references.
+
+## D. Director, sources, and edits
+
+- [ ] QG-EP-008. Add book-wide Director Chat with persistent drafts, attachments, exact targeting, and schema-validated actions. Reopen and blend older planning choices.
+- [ ] QG-EP-009. Cite file revisions and exact spans throughout chat, reports, and call details. Reopen the assessed text after edits or moves.
+- [ ] QG-EP-010. Review and atomically apply independent groups, reject stale bases, preserve concurrent author edits, and recover interrupted writes.
+- [ ] QG-EP-011. Search passages, aliases, settings, commands, reports and history. Restore filters, focus, chart point, and composer on Back.
+- [ ] QG-EP-012. Import and retain original sources, extract searchable text, link subjects, and manage temporary chat pins independently of book attachments.
+- [ ] QG-EP-013. Accept an exact scene with its entering state, viewpoint, position, and evidence. Keep exploratory scenes provisional until confirmed.
+- [ ] QG-EP-014. Direct edits at the cursor, across long passages and multiple scenes. Enforce POV, cast, exact requested quantities, passage and scene limits, and flashback-aware handoffs.
+- [ ] QG-EP-015. Review discoveries before adding them to canon, resolve revision-anchored passage notes, and export passage authorship.
+
+## E. Story evidence and series
+
+- [ ] QG-EP-016. Track sourced facts and conflicting beliefs, supersession, and independent A-to-B and B-to-A relationships over time.
+- [ ] QG-EP-017. Separate reading order, occurrence, disclosure, knowledge, and off-page events in the timeline.
+- [ ] QG-EP-018. Reopen historical ripples at their original graph state and retain decision, finding, undo, and restore history.
+- [ ] QG-EP-019. Restrict retrieval by accepted revision, reader/POV knowledge, scope, and permission. Support pin/exclude, lexical fallback and projection repair.
+- [ ] QG-EP-020. Link series identities and sourced canon across volumes. Respect prequel disclosure limits and preserve evidence after a prior volume changes.
+- [ ] QG-EP-021. Create custom world and material types, fields, aliases, relations and reviewable changes to book navigation.
+
+## F. Editorial, publishing, and delivery
+
+- [ ] QG-EP-022. Save scoped editorial reports and actionable findings, including scenes affected by narration changes. Return to historical findings after correction.
+- [ ] QG-EP-023. Read and export the approved edition to Markdown, DOCX, EPUB and PDF with cover, order and disclosure intact. Enforce intra-scene word cutoffs for reader questions, citations and follow-ups.
+- [ ] QG-EP-024. Review, scope, retract and restore learned procedures and preferences. Save planning alternatives and editable rationale with explicit writer sharing.
+- [ ] QG-EP-025. Provide passage and reading-copy playback, pause and resume. Verify local dictation, microphone and navigation in the installed app.
+- [ ] QG-EP-028. Manage versioned covers, portraits and reference art with briefs, costs, source entities, selection, archive, and export.
+- [ ] QG-EP-026. Exercise offline Windows install/update, native SQLite, first launch, credentials, save/export/reopen/recover, native announcements, and review at 400% zoom.
+- [ ] Run the combined release workflow and verify each item against its acceptance case, including the 96-scene context ceiling, secret/audio exclusions, and portable restore.
+
+## Batch verification log
+
+Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
