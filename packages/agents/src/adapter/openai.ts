@@ -1,5 +1,6 @@
 import type { Backend, RawRequest, RawResponse } from './types.js';
 import { BackendError } from './types.js';
+import { credentialFor } from './credential.js';
 
 /** Local models can take minutes for a long scene; this bounds a hung request. */
 const TIMEOUT_MS = Number(process.env.QUILLGON_COMPAT_TIMEOUT_MS) || 15 * 60 * 1000;
@@ -14,7 +15,7 @@ export class OpenAICompatibleBackend implements Backend {
   async call(req: RawRequest): Promise<RawResponse> {
     if (req.web) throw new BackendError('This provider cannot search the web. For research, set the research tier to OpenAI, Anthropic or Codex in Settings → Models.', false);
     const base = (req.config.base_url || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
-    const key = process.env[req.config.api_key_env || 'OPENAI_API_KEY'];
+    const key = credentialFor(req, base, 'OPENAI');
     let res: Response;
     try {
       res = await fetch(`${base}/chat/completions`, {

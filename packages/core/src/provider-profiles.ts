@@ -1,0 +1,132 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID, scryptSync } from 'node:crypto';
+import Database from 'better-sqlite3';
+import { z } from 'zod';
+import { hashValue } from './util.js';
+
+export const ConnectionKind = z.enum(['openai', 'anthropic', 'openai-compatible', 'codex']);
+export type ConnectionKind = z.infer<typeof ConnectionKind>;
+const rate = z.number().finite().nonnegative().max(100000).nullable().default(null);
+const connection = z.object({ name: z.string().trim().min(1).max(120), provider: ConnectionKind,
+  endpoint: z.string().trim().max(1600), model: z.string().trim().max(250), price_in: rate, price_out: rate });
+const save = connection.extend({ id: z.uuid().optional(), basis: z.string().optional(), key: z.string().max(5000).optional() });
+type Profile = z.infer<typeof connection> & { id: string; sealed: string };
+const masters = new Map<string, Buffer>();
+function encrypt(key: Buffer, value: string) {
+  const nonce = randomBytes(12), cipher = createCipheriv('aes-256-gcm', key, nonce);
+  const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+  return Buffer.concat([nonce, cipher.getAuthTag(), encrypted]).toString('base64');
+}
+function decrypt(key: Buffer, value: string) {
+  const bytes = Buffer.from(value, 'base64'), cipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12));
+  cipher.setAuthTag(bytes.subarray(12, 28));
+  return Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]).toString('utf8');
+}
+function windowsProtect(value: string, seal: boolean) {
+  const method = seal ? 'Protect' : 'Unprotect';
+  const script = 'Add-Type -AssemblyName System.Security; $bytes=[Convert]::FromBase64String([Console]::In.ReadToEnd().Trim());' +
+    '[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::' + method + '($bytes,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))';
+  const result = spawnSync('powershell.exe', ['-NoLogo','-NoProfile','-NonInteractive','-Command',script],
+    { input: seal ? Buffer.from(value, 'utf8').toString('base64') : value, encoding: 'utf8', windowsHide: true, timeout: 15000 });
+  if (result.status !== 0 || !result.stdout.trim()) throw new Error('Windows could not access the current user’s credential vault.');
+  return seal ? result.stdout.trim() : Buffer.from(result.stdout.trim(), 'base64').toString('utf8');
+}
+const publicProfile = (p: Profile) => ({ id: p.id, name: p.name, provider: p.provider, endpoint: p.endpoint, model: p.model,
+  hasKey: !!p.sealed, price_in: p.price_in, price_out: p.price_out, basis: hashValue(p) });
+export type PublicProfile = ReturnType<typeof publicProfile>;
+export const deviceHome = () => process.env.QUILLGON_BOOK_HOME || os.homedir();
+export function normalizedEndpoint(kind: ConnectionKind, value: string) {
+  if (kind === 'codex') return '';
+  const fallback = kind === 'openai' ? 'https://api.openai.com/v1' : kind === 'anthropic' ? 'https://api.anthropic.com' : '';
+  const url = new URL(value || fallback);
+  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash)
+    throw new Error('Enter a provider base URL without credentials, query parameters or a fragment.');
+  return url.toString().replace(/\/$/, '');
+}
+
+/** A device database, always outside the book. Only opaque connection IDs go in book.yaml. */
+export class ProviderProfiles {
+  private db: Database.Database;
+  private folder: string;
+  readonly mode: 'windows' | 'mounted' | 'passphrase';
+  constructor(home = deviceHome(), mode?: 'passphrase') {
+    this.folder = path.resolve(home, '.quillgon');
+    fs.mkdirSync(this.folder, { recursive: true, mode: 0o700 });
+    this.db = new Database(path.join(this.folder, 'providers.sqlite'));
+    this.db.pragma('journal_mode = WAL');
+    this.db.exec(`CREATE TABLE IF NOT EXISTS vault (id INTEGER PRIMARY KEY CHECK (id=1), salt TEXT NOT NULL, verifier TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, provider TEXT NOT NULL, endpoint TEXT NOT NULL, model TEXT NOT NULL, sealed TEXT NOT NULL, price_in REAL, price_out REAL);
+      CREATE TABLE IF NOT EXISTS probes (seq INTEGER PRIMARY KEY, profile TEXT NOT NULL, at TEXT NOT NULL, outcome TEXT NOT NULL, models TEXT NOT NULL, endpoint TEXT, model TEXT);`);
+    this.db.transaction(() => {
+      const fields = (table: string) => new Set((this.db.pragma('table_info(' + table + ')') as { name: string }[]).map(f => f.name));
+      const profileFields = fields('profiles'), probeFields = fields('probes');
+      for (const name of ['price_in','price_out']) if (!profileFields.has(name)) this.db.exec('ALTER TABLE profiles ADD COLUMN ' + name + ' REAL');
+      for (const name of ['endpoint','model']) if (!probeFields.has(name)) this.db.exec('ALTER TABLE probes ADD COLUMN ' + name + ' TEXT');
+    })();
+    this.mode = mode ?? (process.platform === 'win32' ? 'windows' : fs.existsSync('/run/secrets/quillgon_vault_key') ? 'mounted' : 'passphrase');
+  }
+  close() { this.db.close(); }
+  private master() {
+    const key = this.mode === 'mounted' ? Buffer.from(fs.readFileSync('/run/secrets/quillgon_vault_key', 'utf8').trim(), 'base64') : masters.get(this.folder);
+    if (!key || key.length !== 32) throw new Error('Unlock this device vault before using its credential.');
+    return key;
+  }
+  state() {
+    return { mode: this.mode, initialized: this.mode !== 'passphrase' || !!this.db.prepare('SELECT 1 FROM vault').get(),
+      unlocked: this.mode !== 'passphrase' || masters.has(this.folder) };
+  }
+  unlock(passphrase: string) {
+    if (this.mode !== 'passphrase') throw new Error('This device already supplies the vault key.');
+    z.string().min(8).max(512).parse(passphrase);
+    this.db.transaction(() => {
+      const prior = this.db.prepare('SELECT salt,verifier FROM vault WHERE id=1').get() as { salt: string; verifier: string } | undefined;
+      const salt = prior?.salt ?? randomBytes(16).toString('base64'), key = scryptSync(passphrase, Buffer.from(salt, 'base64'), 32);
+      if (prior) {
+        try { if (decrypt(key, prior.verifier) !== 'quillgon-device-v1') throw new Error(); }
+        catch { key.fill(0); throw new Error('The vault passphrase did not match.'); }
+      } else this.db.prepare('INSERT INTO vault VALUES (1, ?, ?)').run(salt, encrypt(key, 'quillgon-device-v1'));
+      this.lock(); masters.set(this.folder, key);
+    })();
+    return this.state();
+  }
+  lock() { masters.get(this.folder)?.fill(0); masters.delete(this.folder); }
+  private profile(id: string) {
+    const p = this.db.prepare('SELECT * FROM profiles WHERE id=?').get(z.uuid().parse(id)) as Profile | undefined;
+    if (!p) throw new Error('This book references a connection unavailable on this device. Select a local connection in Settings.');
+    return p;
+  }
+  list() { return (this.db.prepare('SELECT * FROM profiles ORDER BY name,id').all() as Profile[]).map(publicProfile); }
+  save(raw: unknown) {
+    const edit = save.parse(raw);
+    return this.db.transaction(() => {
+      const old = edit.id ? this.profile(edit.id) : undefined;
+      if (old && edit.basis !== hashValue(old)) throw new Error('This connection changed. Reopen it before saving.');
+      const endpoint = normalizedEndpoint(edit.provider, edit.endpoint);
+      if (edit.provider !== 'codex' && !edit.model) throw new Error('Enter a model name.');
+      if (old?.sealed && edit.key === undefined && (endpoint !== old.endpoint || edit.provider !== old.provider))
+        throw new Error('Enter a credential for the new endpoint or clear the previous credential.');
+      let sealed = old?.sealed ?? '';
+      if (edit.key !== undefined) sealed = edit.key ? this.mode === 'windows' ? windowsProtect(edit.key, true) : encrypt(this.master(), edit.key) : '';
+      if (edit.provider === 'codex') sealed = '';
+      const id = old?.id ?? randomUUID();
+      this.db.prepare('INSERT OR REPLACE INTO profiles VALUES (?,?,?,?,?,?,?,?)').run(id, edit.name, edit.provider, endpoint, edit.model, sealed, edit.price_in, edit.price_out);
+      return publicProfile(this.profile(id));
+    })();
+  }
+  resolve(id: string) {
+    const p = this.profile(id);
+    if (!p.sealed && (p.provider === 'openai' || p.provider === 'anthropic')) throw new Error('Save a credential for ' + p.name + ' on this device.');
+    const key = p.sealed ? this.mode === 'windows' ? windowsProtect(p.sealed, false) : decrypt(this.master(), p.sealed) : '';
+    return { id: p.id, provider: p.provider, model: p.model, endpoint: p.endpoint, key, price_in: p.price_in ?? undefined, price_out: p.price_out ?? undefined };
+  }
+  probes(id: string) {
+    const rows = this.db.prepare('SELECT at,outcome,models,endpoint,model FROM probes WHERE profile=? ORDER BY seq DESC LIMIT 20').all(z.uuid().parse(id)) as { at: string; outcome: string; models: string; endpoint: string | null; model: string | null }[];
+    return rows.map(r => ({ ...r, models: JSON.parse(r.models) as string[] }));
+  }
+  recordProbe(profile: { id: string; endpoint: string; model: string }, outcome: string, models: string[]) {
+    this.db.prepare('INSERT INTO probes(profile,at,outcome,models,endpoint,model) VALUES(?,?,?,?,?,?)').run(z.uuid().parse(profile.id), new Date().toISOString(), outcome, JSON.stringify(models.slice(0, 500)), profile.endpoint, profile.model);
+  }
+}

@@ -23,7 +23,7 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 - [x] QG-EP-003. Assign stable book IDs, register and relocate folders, order and fork books, recover trash, and preview series membership changes.
 - [x] QG-EP-005. Pin approved text and placement to immutable revisions and preserve original/import/copy identity through edits, renames, archive, and restore.
 - [x] QG-EP-004. Snapshot and restore books and series with checksums, retention, diagnostics, and crash recovery. Repair a historical citation while keeping the later draft.
-- [ ] QG-EP-006. Persist runs, individual calls, partial progress and retry state. Recover after restart and announce completion across views.
+- [x] QG-EP-006. Persist runs, individual calls, partial progress and retry state. Recover after restart and announce completion across views.
 - [ ] QG-EP-007. Configure device credentials, provider profiles, probes and task-specific routes, with bounded fallback and portable book references.
 
 ## D. Director, sources, and edits
@@ -75,6 +75,10 @@ The fork develops on `fork/implementation` and promotes verified commits to `sta
 GitHub confirmed `stable` as the fork's default branch. The six-commit integration at `f8f93e2` was promoted after [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46222193806) passed.
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
+
+- Batch C, provider connections. Docker passed 336 offline tests, both type checks, zero-warning lint, the scale check and all three Chromium workflows. A loopback provider returned a temporary failure and the selected fallback was called exactly once. An authentication failure stayed on the primary. A restored book required device-local reassignment, and a native Windows test recovered a key with the current account's DPAPI. Saved and estimated costs used the assigned model and its local rates.
+
+- [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46225887483) passed the full test and browser jobs for book activity and recovery. The verified release reached stable.
 
 - Batch C, book activity. Docker passed 334 offline tests, both type checks, zero-warning lint, the scale check and all three browser workflows. The recovery test killed the actual server after it saved the second passage, reopened the known run and finished extraction with exactly two writer calls for two scenes. A restored archive retained the completed run and its model requests. Chromium confirmed that completing a reader run leaves the question being typed on another screen in place and focused. Native Windows also passed the process-kill test.
 

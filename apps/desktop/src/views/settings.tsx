@@ -8,6 +8,7 @@ import { Badge, Button, Field, Segmented } from '../components/ui';
 import { StyleSettings } from './style-settings';
 import { VoiceSettings } from './voice-settings';
 import { DEFAULT_MODELS, CODEX_MODELS } from '@quillgon/core/schemas';
+import { ProviderSettings } from './provider-settings';
 
 const TABS = [
   { id: 'book', label: 'Book', icon: BookOpen },
@@ -41,7 +42,7 @@ export function SettingsView({ tab }: { tab?: string }) {
           </nav>
           <div>
             {current === 'book' && <BookSettings />}
-            {current === 'models' && <ModelSettings />}
+            {current === 'models' && <><ProviderSettings key={p.dir} /><ModelSettings /></>}
             {current === 'style' && <StyleSettings />}
             {current === 'voice' && <VoiceSettings />}
             {current === 'prompts' && <PromptSettings />}
@@ -262,7 +263,7 @@ function ModelSettings() {
       <div className="card">
         <div className="card-head">
           <h3>Cost</h3>
-          <Badge kind="accent">{money(p!.costs.total_usd)} spent</Badge>
+          <Badge kind="accent">{money(p!.costs.total_usd)}{p!.costs.unpriced_calls ? ' recorded · ' + p!.costs.unpriced_calls + ' calls without rates' : ' spent'}</Badge>
         </div>
         <table className="table" style={{ boxShadow: 'none' }}>
           <thead>
@@ -279,12 +280,12 @@ function ModelSettings() {
                 <td>{l.stage}</td>
                 <td className="mono muted">{l.model}</td>
                 <td className="num" style={{ textAlign: 'right' }}>{l.calls}</td>
-                <td className="num" style={{ textAlign: 'right' }}>{money(l.cost_usd)}</td>
+                <td className="num" style={{ textAlign: 'right' }}>{l.unpriced ? 'Rate unavailable' : money(l.cost_usd)}</td>
               </tr>
             ))}
             <tr style={{ cursor: 'default' }}>
               <td colSpan={3}>
-                <strong>Total to finish</strong>
+                <strong>{p!.estimate.lines.some(l => l.unpriced) ? 'Priced work' : 'Total to finish'}</strong>
               </td>
               <td className="num" style={{ textAlign: 'right' }}>
                 <strong>{money(p!.estimate.total_usd)}</strong>

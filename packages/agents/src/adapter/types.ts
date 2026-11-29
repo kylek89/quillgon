@@ -7,6 +7,8 @@ export interface Message {
 
 export interface RawRequest {
   config: ModelConfig;
+  /** Device-only authorization, excluded from recordings, book files and run receipts. */
+  connection?: { id: string; key: string; task: string; fallback: boolean };
   system: string;
   messages: Message[];
   /** JSON Schema of the expected output. Backends may enforce it natively. */
@@ -44,6 +46,9 @@ export interface Backend {
 
 export interface UsageRecord {
   ts: string;
+  profile?: string;
+  task?: string;
+  fallback?: boolean;
   agent: string;
   scene?: string;
   tier: ModelTier;
@@ -54,6 +59,7 @@ export interface UsageRecord {
   cache_read_tokens?: number;
   cache_write_tokens?: number;
   cost_usd: number;
+  unpriced?: boolean;
   /** Web searches the call ran (research). */
   searches?: number;
   attempts: number;

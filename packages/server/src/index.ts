@@ -37,6 +37,7 @@ import { registerEditorialRoutes } from './editorial-routes.js';
 import { registerHistoryRoutes } from './history-routes.js';
 
 import { Activity, journalFor, registerActivityRoutes, type JobOptions, type JobWork } from './activity.js';
+import { registerProviderRoutes } from './providers.js';
 
 const bookHome = () => process.env.QUILLGON_BOOK_HOME || os.homedir();
 const recentFile = () => path.join(bookHome(), '.quillgon', 'recent.json');
@@ -325,6 +326,7 @@ export class NovelServer {
     registerEncounterRoutes(r);
     registerEditionRoutes(r);
     registerActivityRoutes(r, bookHome);
+    registerProviderRoutes(r);
     registerChronologyRoutes(r);
     registerVersionRoutes(r);
     registerArchiveRoutes(r, bookHome);

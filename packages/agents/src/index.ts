@@ -9,4 +9,4 @@ export { RecordReplayBackend, requestKey } from './adapter/record.js';
 export * from './agents/index.js';
 export { ModelSuite, type SuiteContext } from './suite.js';
 export { OfflineSuite, ScriptedSuite } from './offline.js';
-export { createSuite, suiteMode, type CreateOptions } from './create.js';
+export { createSuite, suiteMode, routingTasks, type CreateOptions } from './create.js';

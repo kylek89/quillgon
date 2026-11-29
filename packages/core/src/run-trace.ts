@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 export interface CallContext {
-  agent: string; provider: string; model: string; request: unknown;
+  agent: string; provider: string; model: string; request: unknown; profile?: string; task?: string; fallback?: boolean;
 }
 export interface CallOutcome {
   model?: string; inputTokens?: number; outputTokens?: number; error?: string;

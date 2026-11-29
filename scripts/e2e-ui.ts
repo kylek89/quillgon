@@ -8,6 +8,8 @@
  *   pnpm build && pnpm tsx scripts/e2e-ui.ts
  */
 import fs from 'node:fs';
+import http from 'node:http';
+import { once } from 'node:events';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -328,6 +330,38 @@ try {
   await details.getByText('Exact request', { exact: true }).click();
   await details.getByRole('region', { name: 'Call receipt' }).locator('pre').waitFor();
   step('book activity: finished a reader run while typing elsewhere and reopened the exact call');
+  const modelServer = http.createServer((req, res) => {
+    res.writeHead(req.url === '/v1/models' && req.headers.authorization === 'Bearer fixture-browser-key' ? 200 : 400, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ data: [{ id: 'fixture-editor' }] }));
+  });
+  modelServer.listen(0, '127.0.0.1'); await once(modelServer, 'listening');
+  try {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Models and cost', exact: true }).click();
+    const connections = page.getByRole('region', { name: 'Provider connections' });
+    await connections.getByRole('button', { name: 'Add connection' }).waitFor();
+    if (await connections.getByLabel('New vault passphrase').count()) {
+      await connections.getByLabel('New vault passphrase').fill('browser fixture passphrase');
+      await connections.getByRole('button', { name: 'Create device vault' }).click();
+      await connections.getByRole('button', { name: 'Lock device vault' }).waitFor();
+    }
+    await connections.getByRole('button', { name: 'Add connection' }).click();
+    await connections.getByLabel('Connection name').fill('Browser editing model');
+    await connections.getByLabel('Provider base URL').fill('http://127.0.0.1:' + (modelServer.address() as { port: number }).port + '/v1');
+    await connections.getByLabel('Connection model').fill('fixture-editor');
+    await connections.getByLabel('Connection API key').fill('fixture-browser-key');
+    await connections.getByRole('button', { name: 'Save connection' }).click();
+    await connections.getByText('Connection saved.', { exact: true }).waitFor();
+    await connections.getByRole('button', { name: 'Test connection' }).click();
+    await connections.getByText('1 available model', { exact: true }).click();
+    await connections.getByText('fixture-editor', { exact: true }).waitFor();
+    await connections.getByLabel('Primary connection').selectOption({ label: 'Browser editing model' });
+    await connections.getByRole('button', { name: 'Save task route' }).click();
+    await connections.getByText('Task route saved.', { exact: true }).waitFor();
+    await page.reload();
+    await until(async () => !!(await connections.getByLabel('Primary connection').inputValue()), 'saved writer connection');
+    step('provider connections: stored a device credential, discovered a local model, and reopened the writer route');
+  } finally { modelServer.close(); }
   await page.getByRole('button', { name: 'Library', exact: true }).click();
   const shelf = page.getByRole('region', { name: 'Library', exact: true });
   await shelf.getByLabel('Book', { exact: true }).selectOption(proj.book.book_id);

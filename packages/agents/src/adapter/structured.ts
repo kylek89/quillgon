@@ -3,6 +3,7 @@ import { DEFAULT_MODELS, traceCall, type Book, type ModelConfig, type ModelTier 
 import type { Backend, Message, RawRequest, RawResponse, UsageRecord, WebSource } from './types.js';
 import { BackendError, RefusalError, SchemaFailure } from './types.js';
 import { stripInventedNulls } from './schema.js';
+import { localConnection, taskRoute } from './route.js';
 
 export interface CompleteOptions<T> {
   agent: string;
@@ -120,11 +121,20 @@ export class ModelAdapter {
   private async call(backend: Backend, req: RawRequest): Promise<RawResponse> {
     for (let n = 0; ; n++) {
       try {
-        const { config, ...request } = req;
-        return await traceCall({ agent: req.schemaName, provider: config.provider, model: config.model, request },
-          () => backend.call(req), res => ({ model: res.model, inputTokens: res.inputTokens, outputTokens: res.outputTokens }));
+        const { config, connection, ...request } = req;
+        return await traceCall({ agent: req.schemaName, provider: config.provider, model: config.model, request,
+          ...(connection ? { profile: connection.id, task: connection.task, fallback: connection.fallback } : {}) },
+          async () => {
+            try { return await backend.call(req); } catch (e) {
+              if (connection && e instanceof Error) {
+                if (connection.key) e.message = e.message.replaceAll(connection.key, '[redacted]');
+                if (config.base_url) e.message = e.message.replaceAll(config.base_url, 'Connection ' + connection.id);
+              }
+              throw e;
+            }
+          }, res => ({ model: res.model, inputTokens: res.inputTokens, outputTokens: res.outputTokens }));
       } catch (e) {
-        if (n >= this.retries || !isTransient(e)) throw e;
+        if (req.connection || n >= this.retries || !isTransient(e)) throw e;
         const base = Math.min(60_000, this.backoff * 4 ** n);
         await this.sleep(Math.min(120_000, retryAfterMs(e) ?? base * (0.75 + Math.random() * 0.5)));
       }
@@ -141,7 +151,21 @@ export class ModelAdapter {
 
   /** As complete(), and also report what web searches ran and which pages they returned. */
   async completeWeb<T>(opts: CompleteOptions<T>): Promise<WebResult<T>> {
-    const config = this.configFor(opts.tier);
+    const selection = taskRoute();
+    if (!selection) return this.completeOn(opts, this.configFor(opts.tier));
+    const use = (id: string, fallback: boolean) => {
+      const profile = localConnection(id);
+      return this.completeOn(opts, { provider: profile.provider, model: profile.model, base_url: profile.endpoint || undefined, price_in: profile.price_in, price_out: profile.price_out },
+        { id, key: profile.key, task: selection.task, fallback });
+    };
+    try { return await use(selection.route.primary, false); }
+    catch (e) {
+      if (!selection.route.fallback || !isTransient(e)) throw e;
+      return use(selection.route.fallback, true);
+    }
+  }
+
+  private async completeOn<T>(opts: CompleteOptions<T>, config: ModelConfig, connection?: RawRequest['connection']): Promise<WebResult<T>> {
     const backend = this.backends[config.provider];
     if (!backend) throw new Error(`no backend for provider "${config.provider}"`);
     const jsonSchema = z.toJSONSchema(opts.schema, { io: 'input', unrepresentable: 'any' }) as Record<string, unknown>;
@@ -159,7 +183,7 @@ export class ModelAdapter {
     let sources: Map<string, WebSource> | null = opts.web ? new Map() : null;
     try {
       for (attempt = 1; attempt <= 3; attempt++) {
-        const res = await this.call(backend, { config, system, messages, jsonSchema, schemaName: opts.schemaName, maxTokens: opts.maxTokens ?? 32000, ...(opts.web ? { web: opts.web } : {}) });
+        const res = await this.call(backend, { config, connection, system, messages, jsonSchema, schemaName: opts.schemaName, maxTokens: opts.maxTokens ?? 32000, ...(opts.web ? { web: opts.web } : {}) });
         searches += res.searches ?? 0;
         if (res.sources === null) sources = null;
         else if (sources) for (const x of res.sources ?? []) sources.set(x.url, x);
@@ -179,7 +203,7 @@ export class ModelAdapter {
         }
         const r = opts.schema.safeParse(parsed);
         if (r.success) {
-          this.log(opts, config, model, inTok, outTok, attempt, true, cacheW, cacheR, undefined, searches);
+          this.log(opts, config, model, inTok, outTok, attempt, true, cacheW, cacheR, undefined, searches, connection);
           return { data: r.data, sources: sources ? [...sources.values()] : null, searches };
         }
         lastError = formatZodError(r.error);
@@ -190,14 +214,14 @@ export class ModelAdapter {
       }
     } catch (e) {
       // A backend failure part-way (after earlier attempts were billed) is still logged.
-      this.log(opts, config, model, inTok, outTok, Math.max(attempt, 1), false, cacheW, cacheR, (e as Error).message, searches);
+      this.log(opts, config, model, inTok, outTok, Math.max(attempt, 1), false, cacheW, cacheR, (e as Error).message, searches, connection);
       throw e;
     }
-    this.log(opts, config, model, inTok, outTok, 3, false, cacheW, cacheR, lastError, searches);
+    this.log(opts, config, model, inTok, outTok, 3, false, cacheW, cacheR, lastError, searches, connection);
     throw new SchemaFailure(opts.agent, 3, lastError, lastText);
   }
 
-  private log(opts: CompleteOptions<unknown>, config: ModelConfig, model: string, inTok: number, outTok: number, attempts: number, ok: boolean, cacheW = 0, cacheR = 0, error?: string, searches = 0) {
+  private log(opts: CompleteOptions<unknown>, config: ModelConfig, model: string, inTok: number, outTok: number, attempts: number, ok: boolean, cacheW = 0, cacheR = 0, error?: string, searches = 0, connection?: RawRequest['connection']) {
     const pin = config.price_in ?? 0;
     // Cache prices differ by model (reads are 0.025x to 0.1x input): configurable per tier,
     // with the common 1.25x write / 0.1x read as the fallback.
@@ -208,6 +232,7 @@ export class ModelAdapter {
     const cost = config.provider === 'codex' ? 0 : (inTok * pin + cacheW * pcw + cacheR * pcr + outTok * (config.price_out ?? 0)) / 1e6 + searches * perSearch;
     this.onUsage({
       ts: new Date().toISOString(),
+      ...(connection ? { profile: connection.id, task: connection.task, fallback: connection.fallback } : {}),
       agent: opts.agent,
       scene: opts.scene,
       tier: opts.tier,
@@ -217,6 +242,7 @@ export class ModelAdapter {
       output_tokens: outTok,
       ...(cacheW || cacheR ? { cache_write_tokens: cacheW, cache_read_tokens: cacheR } : {}),
       cost_usd: Math.round(cost * 1e6) / 1e6,
+      ...(connection && config.provider !== 'codex' && (config.price_in === undefined || config.price_out === undefined) ? { unpriced: true } : {}),
       ...(searches ? { searches } : {}),
       attempts,
       ok,

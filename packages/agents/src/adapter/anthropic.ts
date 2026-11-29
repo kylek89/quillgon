@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { credentialFor } from './credential.js';
 import type { Backend, RawRequest, RawResponse, WebSource } from './types.js';
 import { RefusalError } from './types.js';
 import { strictify } from './schema.js';
@@ -17,11 +18,14 @@ export class AnthropicBackend implements Backend {
   private noNative = new Set<string>();
 
   private client(req: RawRequest): Anthropic {
+    const baseURL = req.config.base_url || process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com';
+    const apiKey = credentialFor(req, baseURL, 'ANTHROPIC');
+    if (req.connection) return new Anthropic({ apiKey, baseURL, maxRetries: 0 });
     const k = `${req.config.base_url ?? ''}|${req.config.api_key_env ?? ''}`;
     let c = this.clients.get(k);
     if (!c) {
-      const apiKey = req.config.api_key_env ? process.env[req.config.api_key_env] : undefined;
-      c = new Anthropic({ ...(apiKey ? { apiKey } : {}), ...(req.config.base_url ? { baseURL: req.config.base_url } : {}) });
+      if (!apiKey) throw new Error('Set an Anthropic credential on this device.');
+      c = new Anthropic({ apiKey, baseURL });
       this.clients.set(k, c);
     }
     return c;

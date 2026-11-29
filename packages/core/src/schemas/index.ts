@@ -33,6 +33,8 @@ export type Lock = z.infer<typeof Lock>;
 // ---------------------------------------------------------------- book.yaml
 
 export const ModelTier = z.enum(['frontier', 'mid', 'small', 'reader']);
+export const TaskRoute = z.object({ primary: z.uuid(), fallback: z.uuid().optional() }).refine(r => r.primary !== r.fallback, 'Choose two different connections.');
+export type TaskRoute = z.infer<typeof TaskRoute>;
 export type ModelTier = z.infer<typeof ModelTier>;
 
 const blankToUndefined = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
@@ -210,6 +212,7 @@ export const EncounterPlan = z.object({
 export type EncounterPlan = z.infer<typeof EncounterPlan>;
 
 export const Book = z.object({
+  provider_routes: z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9-]*$/), TaskRoute).optional(),
   book_id: z.uuid().optional(),
   forked_from: z.uuid().optional(),
   encounter_planner: EncounterSettings.optional(),

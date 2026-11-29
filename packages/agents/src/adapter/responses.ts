@@ -1,4 +1,5 @@
 import OpenAI from 'openai';
+import { credentialFor } from './credential.js';
 import type { Backend, RawRequest, RawResponse, WebSource } from './types.js';
 import { BackendError, RefusalError } from './types.js';
 import { nativeSchema } from './schema.js';
@@ -30,11 +31,11 @@ export class OpenAIBackend implements Backend {
 
   async call(req: RawRequest): Promise<RawResponse> {
     const variable = req.config.api_key_env || 'OPENAI_API_KEY';
-    const apiKey = process.env[variable];
-    if (!apiKey) throw new Error(`Set ${variable} in the environment that launches Quillgon, then restart. Or select Codex subscription in Settings → Models.`);
     const baseURL = req.config.base_url || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
+    const apiKey = credentialFor(req, baseURL, 'OPENAI');
+    if (!apiKey) throw new Error(`Set ${variable} in the environment that launches Quillgon, then restart. Or select Codex subscription in Settings → Models.`);
     const key = `${baseURL}|${variable}|${apiKey.length}:${apiKey.slice(-6)}`;
-    let client = this.clients.get(key);
+    let client = req.connection ? new OpenAI({ apiKey, baseURL, maxRetries: 0 }) : this.clients.get(key);
     if (!client) this.clients.set(key, (client = new OpenAI({ apiKey, baseURL })));
     const schema = nativeSchema(req.jsonSchema);
     const response = await client.responses.create({

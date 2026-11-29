@@ -8,7 +8,11 @@ import { CodexBackend } from './adapter/codex.js';
 import { RecordReplayBackend } from './adapter/record.js';
 import type { Backend, UsageRecord } from './adapter/types.js';
 import { ModelSuite } from './suite.js';
-import { OfflineSuite } from './offline.js';
+import { OfflineSuite, routingTasks } from './offline.js';
+export { routingTasks };
+import { onTaskRoute } from './adapter/route.js';
+
+const taskNames = new Set<string>(routingTasks);
 
 export interface CreateOptions {
   /** Record every model response to this directory (for building test fixtures). */
@@ -20,6 +24,7 @@ export interface CreateOptions {
 
 export function suiteMode(store: GraphStore): 'offline' | 'live' {
   if (process.env.QUILLGON_OFFLINE === '1') return 'offline';
+  if (Object.keys(store.book.provider_routes ?? {}).length) return 'live';
   return store.book.models.frontier?.provider === 'offline' ? 'offline' : 'live';
 }
 
@@ -28,16 +33,6 @@ export function suiteMode(store: GraphStore): 'offline' | 'live' {
  * there, so swapping providers is config. Every call's cost goes to reports/costs.jsonl.
  */
 export function createSuite(store: GraphStore, opts: CreateOptions = {}): AgentSuite {
-  if (!opts.replay && suiteMode(store) === 'offline') {
-    return new Proxy(new OfflineSuite(), {
-      get(suite, key, receiver) {
-        const member = Reflect.get(suite, key, receiver);
-        if (typeof key !== 'string' || typeof member !== 'function') return member;
-        return (...args: unknown[]) => traceCall({ agent: key, provider: 'offline', model: 'offline', request: args[0] },
-          () => member.apply(suite, args));
-      },
-    });
-  }
   const wrap = (b: Backend): Backend => {
     if (opts.replay) return new RecordReplayBackend(path.resolve(opts.replay), 'replay');
     if (opts.record) return new RecordReplayBackend(path.resolve(opts.record), 'record', b);
@@ -53,5 +48,19 @@ export function createSuite(store: GraphStore, opts: CreateOptions = {}): AgentS
     store.appendReport('costs.jsonl', JSON.stringify(u));
     opts.onUsage?.(u);
   });
-  return new ModelSuite(adapter, { projectDir: store.dir, book: () => store.book, intent: () => store.project.intent });
+  const live = new ModelSuite(adapter, { projectDir: store.dir, book: () => store.book, intent: () => store.project.intent });
+  return new Proxy(new OfflineSuite(), {
+    get(suite, key, receiver) {
+      const member = Reflect.get(suite, key, receiver);
+      if (typeof key !== 'string' || typeof member !== 'function' || !taskNames.has(key)) return member;
+      return (...args: unknown[]) => {
+        const route = store.book.provider_routes?.[key] ?? store.book.provider_routes?.default;
+        const offline = process.env.QUILLGON_OFFLINE === '1' || (!route && store.book.models.frontier?.provider === 'offline');
+        if (!opts.replay && offline) return traceCall({ agent: key, provider: 'offline', model: 'offline', task: key, request: args[0] },
+          () => member.apply(suite, args));
+        const call = () => Reflect.get(live, key).apply(live, args);
+        return route && !opts.replay ? onTaskRoute(key, route, call) : call();
+      };
+    },
+  });
 }

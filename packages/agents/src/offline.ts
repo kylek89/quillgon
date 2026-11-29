@@ -871,12 +871,14 @@ function offlineTellFix(rule: string, text: string, prose: string): { find: stri
 }
 
 /** Test helper: an offline suite where any method can be replaced, recording every call. */
+export const routingTasks = ['interview', 'plotPoints', 'structures', 'cards', 'encounters', 'write', 'voice', 'reviseLines', 'humanise', 'extract', 'reviseCard', 'reviseProse', 'read', 'continuity', 'judge', 'critique', 'sampleTurns', 'diverge', 'expand', 'talk', 'scribe', 'ghostPlan', 'ghostTurn', 'ghostWrap', 'ghostShape', 'ghostDraft', 'ghostRevise', 'interviewee', 'researchPlan', 'researchSearch', 'researchComps', 'researchMaterial'] as const satisfies readonly (keyof AgentSuite)[];
+
 export class ScriptedSuite extends OfflineSuite {
   readonly calls: { method: string; input: unknown }[] = [];
   constructor(overrides: Partial<AgentSuite> = {}) {
     super();
     const self = this as unknown as Record<string, (i: unknown) => Promise<unknown>>;
-    for (const m of ['interview', 'plotPoints', 'structures', 'cards', 'encounters', 'write', 'voice', 'reviseLines', 'humanise', 'extract', 'reviseCard', 'reviseProse', 'read', 'continuity', 'judge', 'critique', 'sampleTurns', 'diverge', 'expand', 'talk', 'scribe', 'ghostPlan', 'ghostTurn', 'ghostWrap', 'ghostShape', 'ghostDraft', 'ghostRevise', 'interviewee', 'researchPlan', 'researchSearch', 'researchComps', 'researchMaterial'] as const) {
+    for (const m of routingTasks) {
       const base = (overrides[m] as ((i: unknown) => Promise<unknown>) | undefined) ?? self[m].bind(this);
       self[m] = (i: unknown) => {
         this.calls.push({ method: m, input: i });
