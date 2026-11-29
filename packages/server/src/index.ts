@@ -20,6 +20,7 @@ import { projectSnapshot, sceneDetail } from './snapshot.js';
 import { registerEncounterRoutes } from './encounters.js';
 import { registerEditionRoutes } from './edition.js';
 import { registerChronologyRoutes } from './chronology.js';
+import { registerVersionRoutes } from './versions.js';
 import { registerArchiveRoutes, automaticPoint } from './archives.js';
 import { registerLibraryRoutes, withLibrary } from './library.js';
 import { registerCharacterProfileRoutes } from './character-profiles.js';
@@ -358,6 +359,7 @@ export class NovelServer {
     registerEncounterRoutes(r);
     registerEditionRoutes(r);
     registerChronologyRoutes(r);
+    registerVersionRoutes(r);
     registerArchiveRoutes(r, bookHome);
     registerLibraryRoutes(r, bookHome, expandHome);
     registerCharacterProfileRoutes(r);
@@ -530,6 +532,7 @@ export function hasPandoc(): boolean {
 
 export { projectSnapshot, sceneDetail };
 export { exportManuscript, manuscriptMarkdown } from './export.js';
+export { exportApproved, writeApprovedExport, PublicationFormat } from './publication.js';
 
 export { HttpError } from './routes.js';
 

@@ -19,6 +19,7 @@ import { Shaping } from './views/shaping';
 import { RevisionReview } from './views/revision';
 import { TimelineView } from './views/timeline';
 import { StoryTimeline } from './views/story-timeline';
+import { ReadingCopy } from './views/reading-copy';
 import { NotebookView } from './views/notebook';
 import { ShareView } from './views/share';
 import { ResearchView } from './views/research';
@@ -63,6 +64,8 @@ function Shell() {
         return <Characters id={route.id} />;
       case 'reader':
         return <ReaderReport />;
+      case 'reading':
+        return <ReadingCopy key={project.dir} />;
       case 'history':
         return <HistoryView id={route.id} />;
       case 'library':

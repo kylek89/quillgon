@@ -14,7 +14,7 @@ COPY apps/desktop/package.json apps/desktop/
 COPY apps/site/package.json apps/site/
 RUN pnpm install --frozen-lockfile
 FROM base AS test
-RUN apt-get update && apt-get install -y --no-install-recommends chromium \
+RUN apt-get update && apt-get install -y --no-install-recommends chromium poppler-utils \
     && rm -rf /var/lib/apt/lists/* \
     && chown node:node /app /app/apps/site /app/apps/desktop /app/node_modules /app/apps/desktop/node_modules
 COPY --chown=node:node . .

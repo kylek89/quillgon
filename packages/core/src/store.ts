@@ -1,6 +1,7 @@
 import fs from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { pinApprovedPassage } from './edition.js';
+import { draftRevision, recordSceneVersion, sceneIdentity, type SceneIdentity } from './scene-versions.js';
 import { ProfileHistory } from './character-fields.js';
 import path from 'node:path';
 import {
@@ -377,6 +378,10 @@ export class GraphStore {
   saveCard(value: unknown, opts: { adoptIntoProse?: boolean } = {}) {
     const card = parseOrThrow(SceneCard, value, 'scenes/?/card.yaml');
     const existing = this.project.scenes.get(card.id);
+    if (existing && existing.card.id !== existing.id) throw new Error('Separate this copied scene before editing its card.');
+    if (existing?.prose && existing.card.title !== card.title && this.book.book_id) {
+      this.keepVersion(card.id, { title: existing.card.title, passage: existing.prose.body }, { title: card.title, passage: existing.prose.body });
+    }
     this.write(paths.card(card.id), toYaml(card));
     const entry = existing ?? { id: card.id, card, prose: null, facts: null };
     entry.card = card;
@@ -396,12 +401,14 @@ export class GraphStore {
    */
   saveProse(id: string, body: string, source: 'generated' | 'author', meta: Partial<ProseMeta> = {}) {
     const entry = this.scene(id);
+    if (entry.card.id !== id) throw new Error('Separate this copied scene before editing its prose.');
     const prev = entry.prose?.meta ?? ProseMeta.parse({});
     const next: ProseFile = {
       meta: parseOrThrow(ProseMeta, { ...prev, ...meta, word_count: wordCount(body) }, paths.prose(id)),
       body: body.trim(),
     };
     if (source === 'generated') next.meta.generated_from = cardHash(entry.card);
+    if (this.book.book_id) this.keepVersion(id, entry.prose ? { title: entry.card.title, passage: entry.prose.body } : null, { title: entry.card.title, passage: next.body });
     entry.prose = next;
     this.write(paths.prose(id), serialise.prose(next));
     this.after(`scene:${id}`);
@@ -434,8 +441,10 @@ export class GraphStore {
 
   setSceneStatus(id: string, patch: { status?: SceneCard['status']; lock?: SceneCard['lock'] }) {
     const entry = this.scene(id);
+    if (entry.card.id !== id) throw new Error('Separate this copied scene before changing its status.');
     const card = { ...entry.card, ...patch };
     if (patch.status === 'approved' && entry.prose?.body.trim() && this.places().has(id)) {
+      if (this.book.book_id) this.ensureSceneVersion(id);
       pinApprovedPassage(this.project, id, (file, body) => this.write(file, body, true));
     }
     this.saveCard(card);
@@ -443,6 +452,63 @@ export class GraphStore {
       entry.prose.meta.status = patch.status;
       this.write(paths.prose(id), serialise.prose(entry.prose));
     }
+  }
+
+  private keepVersion(id: string, prior: { title: string; passage: string } | null, current: { title: string; passage: string },
+    creation?: { role: 'copy' | 'import'; parent?: SceneIdentity['parent']; importName?: string; sourceHash?: string }) {
+    return recordSceneVersion(this.dir, id, prior, current, (rel, text) => this.write(rel, text, true), creation);
+  }
+
+  ensureSceneVersion(id: string) {
+    const entry = this.scene(id);
+    if (entry.card.id !== id) throw new Error('Separate this copy to assign it an independent identity.');
+    return this.keepVersion(id, null, { title: entry.card.title, passage: entry.prose?.body ?? '' });
+  }
+
+  copyScene(id: string, title: string, place: boolean) {
+    if (!title.trim() || title.length > 300) throw new Error('Give the independent scene a title of 1 to 300 characters.');
+    const selected = this.scene(id), metadata = sceneIdentity(this.dir, id);
+    const originalId = metadata?.folder ?? selected.card.id;
+    const legacy = selected.card.id !== id || (metadata !== null && metadata.folder !== id);
+    const original = legacy && metadata ? metadata : this.project.scenes.has(originalId) ? this.ensureSceneVersion(originalId) : null;
+    const target = legacy ? id : 'copy-' + randomUUID();
+    const body = selected.prose?.body ?? '';
+    const parentRevision = original && (legacy && !metadata
+      ? original.history.findLast(rev => draftRevision(this.dir, original.file, rev).passage === body.replace(/\r\n/g, '\n'))
+      : original.working);
+    const parent = original && parentRevision ? { file: original.file, revision: parentRevision } : undefined;
+    const card = { ...structuredClone(selected.card), id: target, title: title.trim(), status: 'draft' as const, lock: 'none' as const };
+    // A byte-copied folder can contain notes and other author files. Retain the folder and give only its copy a new identity.
+    if (legacy) {
+      this.write(paths.card(target), toYaml(card), true);
+      selected.card = card;
+    }
+    this.keepVersion(target, null, { title: card.title, passage: body }, { role: 'copy', parent });
+    this.saveCard(card);
+    if (selected.prose) this.saveProse(target, body, 'author', { status: 'draft' });
+    if (place && !this.places().has(target)) {
+      const structure = structuredClone(this.project.structure);
+      const chapter = structure.acts.flatMap(a => a.chapters).find(c => c.scenes.includes(originalId));
+      if (chapter) { chapter.scenes.splice(chapter.scenes.indexOf(originalId) + 1, 0, target); this.saveStructure(structure); }
+    }
+    this.fileIssues = this.fileIssues.filter(i => i.file !== paths.card(target) || i.path !== 'id');
+    this.after('scene:' + target);
+    return target;
+  }
+
+  importScene(id: string, filename: string, bytes: Buffer) {
+    const scene = this.scene(id);
+    if (scene.card.id !== id || scene.prose?.body.trim() || sceneIdentity(this.dir, id)) throw new Error('Choose an empty scene to receive an original import.');
+    if (!/\.(txt|md|markdown)$/i.test(filename) || bytes.length > 8 * 1024 * 1024) throw new Error('Choose a text or Markdown file of up to 8 MiB.');
+    const body = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    if (!body.trim()) throw new Error('Choose a nonempty passage.');
+    const sourceHash = createHash('sha256').update(bytes).digest('hex');
+    const rel = 'sources/objects/' + sourceHash;
+    fs.mkdirSync(path.join(this.dir, 'sources', 'objects'), { recursive: true });
+    const object = path.join(this.dir, rel);
+    if (!fs.existsSync(object)) { fs.writeFileSync(object, bytes, { flag: 'wx' }); this.dirty.set(rel, ++this.writeSeq); }
+    this.keepVersion(id, null, { title: scene.card.title, passage: body }, { role: 'import', importName: path.basename(filename), sourceHash });
+    this.saveProse(id, body, 'author');
   }
 
   /** Delete a scene. Returns the characters whose state had an entry for it. */
@@ -629,10 +695,18 @@ export class GraphStore {
    */
   async commit(message: string, opts: { files?: string[] } = {}): Promise<string | null> {
     if (!this.repo.isRepo()) return null;
-    const files = opts.files ?? [...this.dirty.keys()];
+    const files = new Set(opts.files ?? this.dirty.keys());
+    if (opts.files) for (const rel of opts.files) {
+      const match = /^scenes\/([a-z0-9-]+)(?:\/(?:card\.yaml|prose\.md))?$/.exec(rel);
+      if (!match) continue;
+      const identity = sceneIdentity(this.dir, match[1]);
+      if (identity) for (const candidate of this.dirty.keys()) {
+        if (candidate === 'scenes/' + match[1] + '/identity.json' || candidate.startsWith('edition/drafts/' + identity.file + '/')) files.add(candidate);
+      }
+    }
     const seq = this.writeSeq;
-    const hash = await this.repo.commit(message, { files });
-    this.settle(files, seq);
+    const hash = await this.repo.commit(message, { files: [...files] });
+    this.settle([...files], seq);
     if (hash) this.emit({ type: 'committed', hash, message });
     return hash;
   }

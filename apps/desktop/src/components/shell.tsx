@@ -56,6 +56,7 @@ const NAV: NavEntry[] = [
   { view: 'characters', label: 'Characters', icon: Users, shortcut: '6' },
   { view: 'timeline', label: 'Story timeline', icon: CalendarDays, shortcut: '' },
   { view: 'reader', label: 'Reader report', icon: Activity, shortcut: '7' },
+  { view: 'reading', label: 'Approved reading copy', icon: BookOpen, shortcut: '' },
   { view: 'covers', label: 'Book covers', icon: BookOpen, shortcut: '8' },
   { view: 'research', label: 'Research', icon: Library, shortcut: '' },
 ];
@@ -70,6 +71,7 @@ const LIFE_NAV: NavEntry[] = [
   { view: 'characters', label: 'People', icon: Users, shortcut: '6' },
   { view: 'threads', label: 'Themes', icon: Spline, shortcut: '7' },
   { view: 'share', label: 'Before you share', icon: ShieldCheck, shortcut: '8' },
+  { view: 'reading', label: 'Approved reading copy', icon: BookOpen, shortcut: '' },
   { view: 'ripple', label: 'Ripple review', icon: Waves, shortcut: '' },
   { view: 'notebook', label: 'Ghostwriter’s notebook', icon: NotebookPen, shortcut: '' },
   { view: 'research', label: 'Research', icon: Library, shortcut: '' },
@@ -85,6 +87,7 @@ const GUIDE_NAV: NavEntry[] = [
   { view: 'outline', label: 'Manuscript', icon: ListTree, shortcut: '5' },
   { view: 'characters', label: 'People', icon: Users, shortcut: '6' },
   { view: 'share', label: 'Before you publish', icon: ShieldCheck, shortcut: '7' },
+  { view: 'reading', label: 'Approved reading copy', icon: BookOpen, shortcut: '' },
   { view: 'ripple', label: 'Ripple review', icon: Waves, shortcut: '' },
   { view: 'notebook', label: 'Ghostwriter’s notebook', icon: NotebookPen, shortcut: '' },
   { view: 'covers', label: 'Book covers', icon: BookOpen, shortcut: '' },
@@ -187,6 +190,7 @@ const TITLES: Record<View, string> = {
   settings: 'Settings',
   sessions: 'Sessions',
   timeline: 'Timeline',
+  reading: 'Approved reading copy',
   notebook: 'Ghostwriter’s notebook',
   share: 'Before you share',
   revision: 'Revision',
@@ -555,7 +559,8 @@ export function useShortcuts(toggleRail: () => void) {
         a.setFocus(!a.focus);
       } else if (/^[1-8]$/.test(e.key)) {
         e.preventDefault();
-        a.go(navFor(a.project?.book.kind).all[Number(e.key) - 1].view);
+        const link = navFor(a.project?.book.kind).all.find(item => item.shortcut === e.key);
+        if (link) a.go(link.view);
       } else if (e.key === ',') {
         e.preventDefault();
         a.go('settings');

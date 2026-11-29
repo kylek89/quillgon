@@ -100,12 +100,19 @@ export const projectCommands = {
   },
 
   export: {
-    help: 'export [--format md|docx|epub]   Export the manuscript (docx/epub need Pandoc)',
+    help: 'export [--format md|docx|epub|pdf] [--edition approved|working]   Export the approved edition, or a working manuscript',
     async run() {
-      const { exportManuscript } = await import('@quillgon/server');
+      const { exportManuscript, writeApprovedExport, PublicationFormat } = await import('@quillgon/server');
+      const { approvedEdition } = await import('@quillgon/core');
       const store = GraphStore.open(projectDir(), { noIndex: true });
-      const r = exportManuscript(store, ((flags.format as string) ?? 'md') as 'md');
-      say(green(`✓ ${r.file}`));
+      try {
+        const format = PublicationFormat.parse(flags.format ?? 'md');
+        const edition = flags.edition ?? (Object.keys(approvedEdition(store.dir).accepted).length ? 'approved' : 'working');
+        if (edition !== 'approved' && edition !== 'working') throw new Error('Choose the approved or working edition.');
+        if (edition === 'working' && format === 'pdf') throw new Error('Approve the reading copy before exporting a PDF.');
+        const r = edition === 'approved' ? await writeApprovedExport(store, format) : exportManuscript(store, format as 'md' | 'docx' | 'epub');
+        say(green(`✓ ${r.file}`));
+      } finally { store.close(); }
     },
   },
 

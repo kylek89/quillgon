@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SceneVersions } from './scene-versions';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -313,6 +314,7 @@ export function SceneEditor({ id }: { id: string }) {
       <aside className="card-pane" id="scene-inspector" aria-label="Scene card" hidden={!inspector || focus}>
         <div className="inspector-title"><span>Scene details</span><Button size="sm" variant="ghost" iconOnly icon={<X />} tip="Close scene details" onClick={() => { setInspector(false); savePref('sceneInspector', false); }} /></div>
         <div className="card-pane-inner">
+          <SceneVersions initial={id} />
           <div className="row">
             <span className="mono faint">{id}</span>
             <StatusBadge status={card.status} lock={card.lock} />

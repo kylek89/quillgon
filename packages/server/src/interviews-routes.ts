@@ -1,4 +1,5 @@
 import { GuideSettings, Engine } from '@quillgon/core';
+import { publicationForm, savePublicationSettings } from './publication.js';
 import { type RegisterRoute, Binary, HttpError, pick } from './routes.js';
 
 export function registerInterviewsRoutes(r: RegisterRoute) {
@@ -80,7 +81,10 @@ export function registerInterviewsRoutes(r: RegisterRoute) {
 
   r('GET', '/api/life/share', ({ engine }) => ({ ...lb(engine).shareReview(), saved_note: engine.store.readReport('authors-note.md') }));
   r('PUT', '/api/life/authors-note', async ({ engine, body }) => {
-    engine.store.writeReport('authors-note.md', String(body.text ?? '').trim() + '\n');
+    const front = String(body.text ?? '').trim();
+    const form = publicationForm(engine.store);
+    await savePublicationSettings(engine.store, { ...form, metadata: { ...form.metadata, front } });
+    engine.store.writeReport('authors-note.md', front + '\n');
     await engine.store.commit("Author's note");
     return { ok: true };
   });

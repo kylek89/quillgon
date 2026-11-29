@@ -13,6 +13,8 @@ export * from './agents/contracts.js';
 export * from './context.js';
 export * from './encounters.js';
 export * from './edition.js';
+export * from './reading-copy.js';
+export * from './scene-versions.js';
 export * from './chronology.js';
 export * from './library.js';
 export * from './portable.js';

@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { AgentName, assertRef } from '@quillgon/core';
+import { AgentName, assertRef, approvedEdition } from '@quillgon/core';
 import { builtinPrompt, loadPrompt } from '@quillgon/agents';
 import { exportManuscript } from './export.js';
+import { writeApprovedExport, PublicationFormat } from './publication.js';
 import { type RegisterRoute, HttpError } from './routes.js';
 
 const EXPORT_FORMATS = new Set(['md', 'docx', 'epub']);
@@ -66,8 +67,13 @@ export function registerHistoryRoutes(r: RegisterRoute) {
   });
 
   // --- export
-  r('GET', '/api/export', ({ engine, query }) => {
+  r('GET', '/api/export', async ({ engine, query }) => {
     const format = query.get('format') ?? 'md';
+    const edition = query.get('edition');
+    if (edition === 'approved' || (!edition && Object.keys(approvedEdition(engine.store.dir).accepted).length)) {
+      return writeApprovedExport(engine.store, PublicationFormat.parse(format));
+    }
+    if (edition && edition !== 'working') throw new HttpError(400, 'Choose the approved or working edition.');
     if (!EXPORT_FORMATS.has(format)) throw new HttpError(400, `unknown export format "${format}"`);
     return exportManuscript(engine.store, format as 'md' | 'docx' | 'epub');
   });

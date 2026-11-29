@@ -4,10 +4,11 @@ import { z } from 'zod';
 import { Id, SceneCard } from './schemas/index.js';
 import type { Project } from './project.js';
 import { canonical, sha } from './util.js';
+import { sceneIdentity } from './scene-versions.js';
 
 const RevisionId = z.string().regex(/^[0-9a-f]{64}$/);
 const ChapterRecord = z.object({ act: Id, actTitle: z.string(), id: Id, title: z.string(), scenes: z.array(Id) });
-const Receipt = z.object({ revision: RevisionId, title: z.string(), encounterPurpose: z.string().nullable() });
+const Receipt = z.object({ revision: RevisionId, title: z.string(), encounterPurpose: z.string().nullable(), approvedAt: z.iso.datetime().optional(), file: z.uuid().optional() });
 const Edition = z.object({
   version: z.literal(1), chapters: z.array(ChapterRecord), accepted: z.record(Id, Receipt),
 });
@@ -24,9 +25,14 @@ const manifest = 'edition/approved.json';
 const revisionPath = (revision: string) => 'edition/revisions/' + RevisionId.parse(revision) + '.json';
 const digest = (record: unknown) => sha(canonical(record), 64);
 
-export function approvedEdition(dir: string): ApprovedEdition {
+export const editionFingerprint = (edition: ApprovedEdition) => digest(edition);
+export function approvedEdition(dir: string, historical?: string): ApprovedEdition {
   const file = path.join(dir, manifest);
-  return fs.existsSync(file) ? Edition.parse(JSON.parse(fs.readFileSync(file, 'utf8'))) : { version: 1, chapters: [], accepted: {} };
+  const current = fs.existsSync(file) ? Edition.parse(JSON.parse(fs.readFileSync(file, 'utf8'))) : Edition.parse({ version: 1, chapters: [], accepted: {} });
+  if (!historical || digest(current) === historical) return current;
+  const saved: unknown = JSON.parse(fs.readFileSync(path.join(dir, 'edition', 'editions', RevisionId.parse(historical) + '.json'), 'utf8'));
+  if (digest(saved) !== historical) throw new Error('The approved edition failed its integrity check.');
+  return Edition.parse(saved);
 }
 
 export function readApprovedRevision(dir: string, revision: string): ApprovedRevision {
@@ -70,6 +76,11 @@ function insertInReadingOrder<T>(accepted: T[], current: string[], key: (item: T
 export function pinApprovedPassage(p: Project, id: string, write: (file: string, body: string) => void) {
   const { record, revision } = approvalCandidate(p, id);
   const edition = approvedEdition(p.dir);
+  const preserve = () => {
+    const file = 'edition/editions/' + digest(edition) + '.json';
+    if (!fs.existsSync(path.join(p.dir, file))) write(file, JSON.stringify(edition, null, 2) + '\n');
+  };
+  if (Object.keys(edition.accepted).length) preserve();
   const chapters = outline(p);
   for (const chapter of chapters) {
     if (!edition.chapters.some(c => c.id === chapter.id)) {
@@ -82,7 +93,12 @@ export function pinApprovedPassage(p: Project, id: string, write: (file: string,
   const file = revisionPath(revision);
   if (fs.existsSync(path.join(p.dir, file))) readApprovedRevision(p.dir, revision);
   else write(file, JSON.stringify(record, null, 2) + '\n');
-  edition.accepted[id] = { revision, title: record.card.title, encounterPurpose: record.card.encounter?.purpose ?? null };
+  const prior = edition.accepted[id];
+  const identity = sceneIdentity(p.dir, id);
+  edition.accepted[id] = { revision, title: record.card.title, encounterPurpose: record.card.encounter?.purpose ?? null,
+    ...(identity ? { file: identity.file } : {}),
+    approvedAt: (prior?.revision === revision && prior.approvedAt) || new Date().toISOString() };
+  preserve();
   write(manifest, JSON.stringify(edition, null, 2) + '\n');
   return revision;
 }

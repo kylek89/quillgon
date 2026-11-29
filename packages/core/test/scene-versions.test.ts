@@ -1,0 +1,58 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { expect, it } from 'vitest';
+import { approvedEdition, BookLibrary, createArchive, draftRevision, GraphStore, readApprovedRevision, restoreArchive, sceneIdentity } from '../src/index.js';
+import { copyFixture } from './helpers.js';
+
+it('keeps a raw import, original, working rewrite and independent scene available after rename, deletion and transfer', async () => {
+  const home = () => fs.mkdtempSync(path.join(os.tmpdir(), 'quillgon-entry-'));
+  const lib = new BookLibrary(home()), fresh = new BookLibrary(home());
+  const store = GraphStore.open(copyFixture(), { noIndex: true }), id = lib.register(store);
+  const scene = 'alternate-source', base = store.scene('s01');
+  store.saveCard({ ...base.card, id: scene, title: 'Imported letter', status: 'draft' });
+  const structure = structuredClone(store.project.structure);
+  structure.acts[0].chapters[0].scenes.unshift(scene); store.saveStructure(structure);
+  const bytes = Buffer.from('\uFEFFA letter from the harbour.\r\n\r\nSigned, Mara.\r\n');
+  store.importScene(scene, 'Letter.md', bytes);
+  const original = sceneIdentity(store.dir, scene)!;
+  expect(original.role).toBe('import');
+  expect(fs.readFileSync(path.join(store.dir, 'sources/objects', original.sourceHash!))).toEqual(bytes);
+  store.setSceneStatus(scene, { status: 'approved' });
+  const accepted = approvedEdition(store.dir).accepted[scene];
+  expect(accepted.file).toBe(original.file);
+  store.saveProse(scene, 'A later revision.', 'author');
+  store.saveCard({ ...store.scene(scene).card, title: 'Renamed source' });
+  const renamed = sceneIdentity(store.dir, scene)!;
+  expect(renamed.file).toBe(original.file);
+  const copy = store.copyScene(scene, 'Independent alternate', true), independent = sceneIdentity(store.dir, copy)!;
+  expect(independent).toMatchObject({ role: 'copy', parent: { file: original.file, revision: renamed.working } });
+  expect(independent.file).not.toBe(original.file);
+  expect(approvedEdition(store.dir).accepted[copy]).toBeUndefined();
+  store.saveProse(copy, 'The alternate ending.', 'author'); store.deleteScene(scene);
+  await restoreArchive(fresh, createArchive(lib, { book: id }, 'Transfer').bytes);
+  const restored = fresh.book(id).dir;
+  expect(draftRevision(restored, original.file, original.original).passage).toContain('A letter from the harbour.');
+  expect(draftRevision(restored, renamed.file, renamed.working)).toMatchObject({ title: 'Renamed source', passage: 'A later revision.' });
+  expect(readApprovedRevision(restored, accepted.revision).passage).toContain('Signed, Mara.');
+  expect(sceneIdentity(restored, copy)?.file).toBe(independent.file);
+  store.close(); fresh.close(); lib.close();
+});
+
+it('separates a legacy byte copy without changing the original approval or adopting a later parent rewrite', () => {
+  const dir = copyFixture(), lib = new BookLibrary(fs.mkdtempSync(path.join(os.tmpdir(), 'quillgon-bytecopy-')));
+  const store = GraphStore.open(dir, { noIndex: true }); lib.register(store);
+  const id = 's01', copy = 'rescued-copy';
+  store.setSceneStatus(id, { status: 'approved' });
+  const before = sceneIdentity(dir, id)!, accepted = approvedEdition(dir).accepted[id];
+  fs.cpSync(path.join(dir, 'scenes', id), path.join(dir, 'scenes', copy), { recursive: true });
+  store.reload(); store.saveProse(id, 'A later parent rewrite.', 'author');
+  expect(() => store.saveProse(copy, 'Overwrite the wrong parent', 'author')).toThrow('Separate');
+  expect(store.copyScene(copy, 'Recovered draft', false)).toBe(copy);
+  expect(sceneIdentity(dir, copy)?.parent).toEqual({ file: before.file, revision: before.working });
+  expect(sceneIdentity(dir, copy)?.file).not.toBe(before.file);
+  expect(approvedEdition(dir).accepted[id]).toEqual(accepted);
+  expect(store.scene(id).prose?.body).toBe('A later parent rewrite.');
+  store.reload(); expect(store.scene(copy).card.id).toBe(copy); expect(store.scene(copy).prose?.body).not.toBe('A later parent rewrite.');
+  store.close(); lib.close();
+});
