@@ -53,16 +53,20 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 - [x] QG-EP-024. Review, scope, retract and restore learned procedures and preferences. Save planning alternatives and editable rationale with explicit writer sharing.
 - [x] QG-EP-025. Provide passage and reading-copy playback, pause and resume. Verify local dictation, microphone and navigation in the installed app.
 - [x] QG-EP-028. Manage versioned covers, portraits and reference art with briefs, costs, source entities, selection, archive, and export.
-- [ ] QG-EP-026. Exercise offline Windows install/update, native SQLite, first launch, credentials, save/export/reopen/recover, native announcements, and review at 400% zoom.
-- [ ] Run the combined release workflow and verify each item against its acceptance case, including the 96-scene context ceiling, secret/audio exclusions, and portable restore.
+- [x] QG-EP-026. Exercise offline Windows install/update, native SQLite, first launch, credentials, save/export/reopen/recover, native announcements, and review at 400% zoom.
+- [x] Run the combined release workflow and verify each item against its acceptance case, including the 96-scene context ceiling, secret/audio exclusions, and portable restore.
 
 ## Batch verification log
+
+All 30 numbered items passed their acceptance cases. The final application build at `1928f10` passed 362 offline Docker tests, six Chromium workflows and all four [Windows and Linux CI jobs](https://github.com/kylek89/quillgon/actions/runs/46233029447). The [clean Windows install/update workflow](https://github.com/kylek89/quillgon/actions/runs/46233029501) verified microphone transcription, native accessibility announcements, a 400% review, EPUB export, credential persistence and citation recovery. The [Windows x64 installer and SHA-256 manifest](https://github.com/kylek89/quillgon/actions/runs/46233029501/artifacts/15299296737) belong to that tested commit.
 
 - Historical evidence and editorial review passed 360 Docker tests and [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46232234829). A report on the second chapter named *Homecoming* kept its cited passage after a rename and correction. The ripple test preserved a deferral, undo and restoration. Author procedures retained their evidence and earlier versions through scope changes, retraction and restoration.
 - Installed Windows voice acceptance used an actual local speech engine and the bundled Whisper recognizer with a virtual microphone. A selected line and an approved reading copy played, paused and resumed across views. A spoken sentence survived leaving a scene mid-take. A 61-second interview produced multiple local transcripts and stored the recordings with the answer. Audio and device secrets remained outside ordinary manuscript history.
 
 - Artwork and the final application build passed 362 Docker tests, both type checks, zero-warning lint and six Chromium workflows covering novels, life stories, guides, voice, responsive navigation and artwork. The optional live-provider test was skipped. A generated portrait retained the scene-specific physical description, exact prompt, route, model, usage and reported cost. An earlier scene did not display the later portrait. A full archive reproduced the selected EPUB cover byte for byte. A metadata-only restore retained the briefs and supported a subsequent backup.
 - The 96-scene, 33,720-word fixture held 409 facts. The largest measured scene prompt was the final writer prompt at 5,969 estimated tokens against the 8,000-token ceiling.
+
+- A clean [Windows install and update](https://github.com/kylek89/quillgon/actions/runs/46232510531) upgraded 0.1.1 to 0.1.2 with only system tools on PATH. The saved book and device credential reopened after the upgrade. The installed studio played selected and approved text, transcribed a one-minute interview locally, exported a valid EPUB and repaired a deliberately damaged citation. At an effective 320×256 viewport, Windows UI Automation exposed keyboard focus and announced the finished reader report. The author retained an unsent message while comparing and accepting a passage edit.
 
 ### Upstream decisions and branch maintenance
 
