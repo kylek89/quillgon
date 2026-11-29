@@ -1,0 +1,64 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { _electron } from 'playwright-core';
+import { synthesizeLocal } from '../packages/server/src/read-aloud.js';
+import { bookApi,voiceFlow,voiceLine } from './voice-flow.js';
+
+const [exe,profile,phase='verify']=process.argv.slice(2);
+if (process.platform!=='win32' || !exe || !profile) throw new Error('Pass a packaged Windows executable and a disposable profile.');
+const testHome=path.resolve(profile),root=path.resolve(exe,'..'), runtime=path.join(root,'resources/server/runtime');
+fs.mkdirSync(testHome,{recursive:true});
+const manifest=JSON.parse(fs.readFileSync(path.join(runtime,'manifest.json'),'utf8'));
+assert.ok(manifest.gitSha256 && manifest.nodeSha256);
+const system=process.env.SystemRoot!,sysPath=[path.join(system,'System32'),path.join(system,'System32','WindowsPowerShell','v1.0')].join(';');
+const env={...process.env,QUILLGON_BOOK_HOME:testHome,QUILLGON_DEVICE_HOME:testHome,QUILLGON_OFFLINE:'1'};
+for (const key of Object.keys(env)) if (['path','node_options','electron_run_as_node','vite_dev_server_url','quillgon_project','quillgon_whisper_cmd','quillgon_whisper_model'].includes(key.toLowerCase())) delete (env as NodeJS.ProcessEnv)[key];
+Object.assign(env,{Path:sysPath});
+const witness='A harbour bell was recorded before the update.';
+const sample=path.join(testHome,'Novels','The-Tidekeepers-Ledger'),wave=path.join(testHome,'input.wav');
+if (phase!=='seed') fs.writeFileSync(wave,Buffer.from((await synthesizeLocal({text:voiceLine+' '+voiceLine})).audio,'base64'));
+const args=['--user-data-dir='+path.join(testHome,'shell'),'--force-renderer-accessibility','--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture='+wave];
+if (phase!=='seed' && fs.existsSync(path.join(sample,'book.yaml'))) args.push('--book',path.join(sample,'book.yaml'));
+const app=await _electron.launch({executablePath:path.resolve(exe),args,env:env as Record<string,string>,timeout:60000});
+try {
+  const page=await app.firstWindow();page.setDefaultTimeout(30000);
+  await page.waitForURL(/^http:\/\/127\.0\.0\.1:/);
+  if (phase==='seed' || !fs.existsSync(path.join(sample,'book.yaml'))) await page.getByRole('button',{name:'Open the sample novella'}).click();
+  await page.getByRole('heading',{name:"The Tidekeeper's Ledger"}).waitFor();
+  if (phase==='seed') {
+    await bookApi(page,'PUT','/scenes/s01/prose',{body:witness});
+    await bookApi(page,'POST','/providers',{name:'Windows offline test',provider:'openai-compatible',endpoint:'http://127.0.0.1:9/v1',model:'local-test',key:'disposable-install-probe'});
+    fs.writeFileSync(path.join(testHome,'seeded'),'yes');console.log('PASS: clean launch, packaged Git and SQLite, saved scene and device credential');
+  } else {
+    if (fs.existsSync(path.join(testHome,'seeded'))) {
+      const saved=await bookApi(page,'GET','/edition/scenes/s01/candidate');assert.equal(saved.record.passage,witness);
+      const state=await bookApi(page,'GET','/providers');assert.ok(state.profiles.some((p:{name:string})=>p.name==='Windows offline test'));
+      assert.ok(!JSON.stringify(state).includes('disposable-install-probe'));
+    }
+    await voiceFlow(page,true);
+    await page.goto(new URL(page.url()).origin+'/#/reading');await page.getByText('Publish approved edition',{exact:true}).click();
+    const epub=path.join(testHome,'approved.epub');
+    await app.evaluate(({session},file)=>{session.defaultSession.once('will-download',(_event,item)=>item.setSavePath(file));},epub);
+    await page.getByRole('button',{name:'EPUB',exact:true}).click();
+    for(let i=0;i<100 && !fs.existsSync(epub);i++) await page.waitForTimeout(100);
+    assert.equal(fs.readFileSync(epub).toString('ascii',0,2),'PK');
+    const lib=await bookApi(page,'GET','/library'),book=lib.books.find((b:{dir:string})=>path.resolve(b.dir)===sample).id;
+    const point=await bookApi(page,'POST','/library/backups',{book,name:'Installed recovery drill'}), ed=await bookApi(page,'GET','/reading');
+    const rev=ed.chapters.flatMap((ch:{scenes:{revision:string}[]})=>ch.scenes)[0].revision;
+    fs.writeFileSync(path.join(sample,'edition/revisions',rev+'.json'),'{}');
+    const issues=await bookApi(page,'GET','/library/integrity/'+book);assert.ok(issues.damaged.some((d:{revision:string})=>d.revision===rev));
+    await bookApi(page,'POST','/library/archives/repair',{book,point:point.id,revision:rev});
+    assert.equal((await bookApi(page,'GET','/library/integrity/'+book)).damaged.length,0);
+    await app.evaluate(({webContents})=>webContents.getAllWebContents()[0].setZoomFactor(4));
+    await page.goto(new URL(page.url()).origin+'/#/dashboard');
+    await page.getByRole('button',{name:'Continue writing',exact:true}).focus();
+    const sizes=await page.evaluate(()=>({available:innerWidth,actual:document.documentElement.scrollWidth}));assert.ok(sizes.actual<=sizes.available+2,JSON.stringify(sizes));
+    if (phase==='verify') {
+      const probe=fs.readFileSync(path.resolve('scripts/windows-uia.ps1'),'utf8');
+      const out=execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command','& {\n'+probe+'\n} -AppPid '+Number(app.process().pid)],{encoding:'utf8',timeout:30000,windowsHide:true});console.log(out.trim());
+    }
+    console.log('PASS: packaged local recognition and playback, approved EPUB, damaged citation recovery, and 400% zoom');
+  }
+} finally { await app.close(); }

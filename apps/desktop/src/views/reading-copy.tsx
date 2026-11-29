@@ -5,6 +5,7 @@ import { downloadBookFile, get, post, put } from '../lib/api';
 import { useApp } from '../lib/app';
 import { useUnsavedChanges } from '../lib/unsaved';
 import { SceneVersions } from './scene-versions';
+import { readAloud } from '../components/read-aloud';
 
 type Index = ReturnType<typeof readingIndex>;
 type Passage = ReturnType<typeof readAtPosition>;
@@ -94,7 +95,13 @@ export function ReadingCopy() {
       <Field label="Approved scene"><select className="select" value={sel} onChange={e => { setSel(e.target.value); setLimit(null); }}>
         {chapter.scenes.map((s, i) => <option key={s.id} value={s.id}>{i + 1}. {s.title}</option>)}</select></Field>
       {loaded && loaded.passage.scene === sel && <Field label="Read through word"><input className="input" type="number" min={0} max={loaded.passage.total} value={limit ?? loaded.passage.total} onChange={e => setLimit(Math.min(loaded.passage.total, Math.max(0, Math.trunc(Number(e.target.value)))))} /></Field>}
-      {passage && <><article className="card stack"><h2>{passage.title}</h2><div style={{ whiteSpace: 'pre-wrap' }}>{passage.passage}</div></article>
+      {passage && <><article className="card stack"><h2>{passage.title}</h2><div style={{ whiteSpace: 'pre-wrap' }}>{passage.passage}</div>
+        <div className="row"><Button disabled={!passage.passage} onClick={() => readAloud([{title:passage.title,text:passage.passage}])}>Read approved passage aloud</Button>
+          <Button onClick={() => readAloud((async function* () {
+            for (const ch of index.chapters) for (const scene of ch.scenes) {
+              const p=await get<Passage>('/reading/scenes/' + scene.id + '?edition=' + index.edition);yield {title:p.title,text:p.passage};
+            }
+          })())}>Read whole approved edition</Button></div></article>
         <Questions key={key} position={{ scene: sel, edition: index.edition, words: limit ?? passage.total }} /></>}
       <Publication edition={index.edition} /></>}
     <SceneVersions initial={sel} />

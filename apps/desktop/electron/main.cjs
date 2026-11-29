@@ -54,17 +54,29 @@ function openExternal(url) {
 
 /** How to run the server: the bundle with Electron's Node when packaged, else node + tsx. */
 function serverCommand() {
-  const dir = process.env.QUILLGON_PROJECT ? ['--dir', path.resolve(process.env.QUILLGON_PROJECT)] : [];
+  const bookFlag = process.argv.indexOf('--book');
+  const selected = bookFlag >= 0 ? process.argv[bookFlag + 1] : process.env.QUILLGON_PROJECT;
+  if (bookFlag >= 0 && !selected) throw new Error('Choose a book folder or its book.yaml after --book.');
+  const folder = selected && (path.basename(selected).toLowerCase() === 'book.yaml' ? path.dirname(selected) : selected);
+  const dir = folder ? ['--dir', path.resolve(folder)] : [];
   // QUILLGON_SERVER_BUNDLE=/abs/path/to/apps/desktop/out/server/server.mjs runs the bundled server from a
   // source checkout too (after `pnpm -C apps/desktop bundle`), to test it without packaging.
   if (app.isPackaged || process.env.QUILLGON_SERVER_BUNDLE) {
     const bundle = process.env.QUILLGON_SERVER_BUNDLE ? path.resolve(process.env.QUILLGON_SERVER_BUNDLE) : path.join(process.resourcesPath, 'server', 'server.mjs');
     if (!fs.existsSync(bundle)) throw new Error(`The bundled server is missing (${bundle}). Reinstall Quillgon.`);
+    const runtime = path.join(path.dirname(bundle), 'runtime');
+    const privateNode = process.platform === 'win32' && (app.isPackaged || fs.existsSync(path.join(runtime, 'node.exe')));
+    const runtimeEnv = privateNode ? { Path: path.join(runtime, 'git', 'cmd') + path.delimiter + (process.env.Path || '') } : { ELECTRON_RUN_AS_NODE: '1' };
+    const recognizer = path.join(runtime,'speech','whisper-cli.exe');
+    if (privateNode && fs.existsSync(recognizer) && !process.env.QUILLGON_WHISPER_CMD && !process.env.QUILLGON_WHISPER_MODEL) {
+      runtimeEnv.QUILLGON_WHISPER_CMD=recognizer;
+      runtimeEnv.QUILLGON_WHISPER_MODEL=path.join(runtime,'speech','ggml-tiny.en.bin');
+    }
     return {
-      command: process.execPath,
+      command: privateNode ? path.join(runtime, 'node.exe') : process.execPath,
       args: [bundle, '--port', '0', ...dir],
       cwd: app.getPath('home'),
-      env: { ELECTRON_RUN_AS_NODE: '1', QUILLGON_PARENT_STDIN: '1', QUILLGON_FIXTURE_DIR: path.join(path.dirname(bundle), 'fixtures', 'novella') },
+      env: { ...runtimeEnv, QUILLGON_PARENT_STDIN: '1', QUILLGON_FIXTURE_DIR: path.join(path.dirname(bundle), 'fixtures', 'novella') },
       notFound: 'Reinstall Quillgon.',
     };
   }

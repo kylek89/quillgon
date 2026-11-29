@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { get, post, runJob, subscribe } from './api';
 import type { Job, Snapshot } from './types';
-import { allowUnload, describeUnsaved, flushUnsaved, installUnloadGuard, unsavedChanges } from './unsaved';
+import { allowUnload, describeUnsaved, flushUnsaved, hasPendingNavigationSave, installUnloadGuard, unsavedChanges } from './unsaved';
 import { useConfirm } from '../components/confirm';
 
 import { saveOrigin,restoreOrigin } from './navigation-state';
@@ -84,8 +84,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   /** Ask before navigating away from unsaved edits. Resolves true when it is fine to leave. */
   const confirmLeave = useCallback(
-    (what = unsavedChanges('navigate'), leaving = 'leave') =>
-      what.length
+    async (pending?: string[], leaving = 'leave') => {
+      if (!pending && hasPendingNavigationSave()) await flushUnsaved();
+      const what = pending ?? unsavedChanges('navigate');
+      return what.length
         ? confirm({
             title: 'Discard unsaved changes?',
             message: `You have unsaved ${describeUnsaved(what)}. If you ${leaving} now they will be lost.`,
@@ -93,7 +95,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
             cancelLabel: 'Keep editing',
             danger: true,
           })
-        : Promise.resolve(true),
+        : true;
+    },
     [confirm],
   );
 

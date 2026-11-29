@@ -12,8 +12,9 @@ const hasMacCert = !!(process.env.CSC_LINK || process.env.CSC_NAME);
 
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
-  appId: 'io.github.jeremysnr.quillgon',
-  productName: 'Quillgon',
+  appId: 'io.github.kylek89.quillgon',
+  productName: 'Quillgon Studio',
+  executableName: 'Quillgon',
   copyright: 'Copyright © 2026 JeremySNR and Quillgon contributors',
   electronVersion,
   directories: { app: 'out/app', output: 'release', buildResources: 'build-resources' },

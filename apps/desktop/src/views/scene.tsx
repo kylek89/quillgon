@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SceneVersions } from './scene-versions';
 import { SceneApproval } from './scene-approval';
 import { PassageNotes } from './passage-notes';
+import { readAloud } from '../components/read-aloud';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -468,6 +469,11 @@ export function SceneEditor({ id }: { id: string }) {
           )}
           <span className="grow" />
           {!proseLocked && <MicButton dictation={dictation} hint="hold Alt+D" />}
+          {detail.prose && <Button size="sm" variant="ghost" onClick={() => {
+            const range=editorApi.current?.range();
+            if (!range || range.from===range.to) {fail('Read selection')(new Error('Select the words to read in the scene editor.'));return;}
+            readAloud([{title:detail.card.title,text:prose.text.slice(range.from,range.to)}]);
+          }}>Read selection aloud</Button>}
           {detail.prose && <Button size="sm" variant="ghost" onClick={async () => {
             const range = editorApi.current?.range() ?? { from: 0,to: 0 };
             try { await saveProseFirst(); const trim = prose.text.length-prose.text.trimStart().length;

@@ -1,8 +1,10 @@
 import path from 'node:path';
 import { DictateRequest, dictate, voiceStatus } from './dictation.js';
 import { type RegisterRoute, HttpError } from './routes.js';
+import { synthesizeLocal } from './read-aloud.js';
 
 export function registerDictationRoutes(r: RegisterRoute) {
+  r('POST','/api/voice/read-aloud',({body}) => synthesizeLocal(body));
   // --- dictation
   r('GET', '/api/voice', ({ engine }) => voiceStatus(engine.store.project));
   r('POST', '/api/dictate', async ({ engine, body }) => {

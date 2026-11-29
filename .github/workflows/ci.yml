@@ -50,6 +50,9 @@ jobs:
       - run: pnpm e2e
       - run: pnpm tsx scripts/e2e-life.ts
       - run: pnpm tsx scripts/e2e-guide.ts
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y espeak-ng
+      - run: pnpm tsx scripts/e2e-voice.ts
       - run: pnpm tsx scripts/ui-refresh.ts
       - run: pnpm tsx scripts/e2e-covers.ts
       - name: Keep screenshots of a failed run

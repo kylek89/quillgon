@@ -17,6 +17,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { rebuild } from '@electron/rebuild';
+import { stageWindowsRuntime } from './windows-runtime.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(here, '..');
@@ -81,13 +82,16 @@ fs.writeFileSync(
 const modules = path.join(outServer, 'node_modules');
 const addon = path.join(modules, 'better-sqlite3', 'build', 'Release', 'better_sqlite3.node');
 const stampFile = path.join(modules, '.quillgon-native.json');
-const stamp = JSON.stringify({ electron: electronPkg.version, platform: process.platform, arch: process.arch, betterSqlite3: sqliteVersion });
+const windows = process.platform === 'win32';
+const runtime = windows ? await stageWindowsRuntime(outServer) : requireApp('electron');
+const engine = windows ? 'Node ' + process.version : 'Electron ' + electronPkg.version;
+const stamp = JSON.stringify({ engine, platform: process.platform, arch: process.arch, betterSqlite3: sqliteVersion });
 const cached = fs.existsSync(addon) && fs.existsSync(stampFile) && fs.readFileSync(stampFile, 'utf8') === stamp;
 
 if (cached) {
-  step(`better-sqlite3 ${sqliteVersion} already built for Electron ${electronPkg.version} (${process.platform}-${process.arch})`);
+  step(`better-sqlite3 ${sqliteVersion} already built for ${engine} (${process.platform}-${process.arch})`);
 } else {
-  step(`Rebuilding better-sqlite3 ${sqliteVersion} for Electron ${electronPkg.version} (${process.platform}-${process.arch})`);
+  step(`Staging better-sqlite3 ${sqliteVersion} for ${engine} (${process.platform}-${process.arch})`);
   fs.rmSync(modules, { recursive: true, force: true });
   // Copy the package and its runtime dependencies (bindings → file-uri-to-path), not the
   // install-time ones (prebuild-install is run from the workspace copy below).
@@ -108,6 +112,10 @@ if (cached) {
   // A prebuilt binary from the better-sqlite3 release, if one exists for this Electron ABI
   // (what `npm install` would do); otherwise compile it, which needs a C/C++ toolchain, Python 3
   // and the Electron headers from electronjs.org.
+  if (windows) {
+    fs.mkdirSync(path.dirname(addon), { recursive: true });
+    fs.copyFileSync(path.join(path.dirname(sqlitePkgPath), 'build', 'Release', 'better_sqlite3.node'), addon);
+  } else {
   const prebuild = spawnSync(
     process.execPath,
     [createRequire(sqlitePkgPath).resolve('prebuild-install/bin.js'), '--runtime', 'electron', '--target', electronPkg.version, '--arch', process.arch, '--platform', process.platform],
@@ -123,6 +131,7 @@ if (cached) {
       throw new Error(`Could not build better-sqlite3 for Electron ${electronPkg.version}: ${err.message}\nThis needs a C/C++ toolchain, Python 3 and network access to https://www.electronjs.org/headers.`);
     }
   }
+  }
   if (!fs.existsSync(addon)) throw new Error(`Rebuild finished but ${addon} is missing`);
 
   // Keep only what loads at runtime: lib/ and the compiled addon (drops ~10 MB of SQLite sources).
@@ -137,17 +146,16 @@ if (cached) {
 }
 
 // Prove the addon loads in Electron's Node before anything is packed.
-const electronBin = requireApp('electron');
 const check = spawnSync(
-  electronBin,
+  runtime,
   ['-e', "const D = require('better-sqlite3'); const db = new D(':memory:'); console.log('sqlite', db.prepare('select sqlite_version() v').get().v); db.close();"],
   { cwd: outServer, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8' },
 );
 if (check.status !== 0) {
   fs.rmSync(stampFile, { force: true }); // rebuild next time
-  throw new Error(`better-sqlite3 does not load in Electron ${electronPkg.version}:\n${check.stderr || check.error}`);
+  throw new Error(`better-sqlite3 does not load in ${engine}:\n${check.stderr || check.error}`);
 }
-console.log(`  loads in Electron ${electronPkg.version}: ${check.stdout.trim()}`);
+console.log(`  loads in ${engine}: ${check.stdout.trim()}`);
 
 // --- 4. the Electron shell
 step('Staging the Electron shell');
@@ -159,14 +167,14 @@ fs.writeFileSync(
   JSON.stringify(
     {
       name: 'quillgon',
-      productName: 'Quillgon',
+      productName: 'Quillgon Studio',
       // Linux: the .desktop file name, and Electron's app_id / WM_CLASS, so docks match the window.
       desktopName: 'quillgon.desktop',
       version,
       description: rootPkg.description,
       license: 'MIT',
       author: { name: 'Quillgon contributors' },
-      homepage: 'https://github.com/JeremySNR/quillgon',
+      homepage: 'https://github.com/kylek89/quillgon',
       main: 'electron/main.cjs',
     },
     null,

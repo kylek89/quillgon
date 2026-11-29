@@ -42,8 +42,8 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 - [x] QG-EP-016. Track sourced facts and conflicting beliefs, supersession, and independent A-to-B and B-to-A relationships over time.
 - [x] QG-EP-017. Separate reading order, occurrence, disclosure, knowledge, and off-page events in the timeline.
 - [ ] QG-EP-018. Reopen historical ripples at their original graph state and retain decision, finding, undo, and restore history.
-- [ ] QG-EP-019. Restrict retrieval by accepted revision, reader/POV knowledge, scope, and permission. Support pin/exclude, lexical fallback and projection repair.
-- [ ] QG-EP-020. Link series identities and sourced canon across volumes. Respect prequel disclosure limits and preserve evidence after a prior volume changes.
+- [x] QG-EP-019. Restrict retrieval by accepted revision, reader/POV knowledge, scope, and permission. Support pin/exclude, lexical fallback and projection repair.
+- [x] QG-EP-020. Link series identities and sourced canon across volumes. Respect prequel disclosure limits and preserve evidence after a prior volume changes.
 - [x] QG-EP-021. Create custom world and material types, fields, aliases, relations and reviewable changes to book navigation.
 
 ## F. Editorial, publishing, and delivery
@@ -75,6 +75,8 @@ The fork develops on `fork/implementation` and promotes verified commits to `sta
 GitHub confirmed `stable` as the fork's default branch. The six-commit integration at `f8f93e2` was promoted after [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46222193806) passed.
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
+
+- Series exposure, historical source recovery and local retrieval passed 356 Docker tests, the scale check, the novel, life-story, guide and keyboard workflows, and [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46230656004). An earlier volume changed seven members to nine. The sequel retained its seven-member quotation after archive restore. Reordering the sequel as a prequel withdrew that evidence from new retrieval. Both missing original bytes and damaged extracted words were repaired without rolling back their replacement.
 
 - Book search and bounded retrieval passed 354 Docker tests, the 96-scene scale check, three authoring workflows, the keyboard and layout workflow, and [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46230063712). Exact scene titles retained direct keyboard navigation. A damaged local vector index rebuilt without changing a second book. A saved retrieval still reopened its original words after a retcon.
 

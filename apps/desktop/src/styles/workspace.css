@@ -41,6 +41,8 @@
 .topbar .badge { font-size: 10px; font-weight: 400; }
 .topbar .btn.sm { --h: 30px; }
 .statusbar { background: var(--bg); font-size: 10px; padding-inline: 24px; }
+.playback-bar { position: fixed; inset-inline-end: 1rem; bottom: 2.2rem; z-index: 18; max-width: min(36rem, calc(100vw - 2rem)); display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .65rem 1rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface); }
+.playback-bar span { flex: 1 1 10rem; overflow-wrap: anywhere; }
 .page-inner { padding: 42px 42px 60px; max-width: 1240px; }
 .page-head { align-items: center; padding-bottom: 24px; border-bottom: 1px solid var(--border); margin-bottom: 28px; }
 .page-head h1 { font-size: 32px; font-weight: 450; letter-spacing: -.04em; margin-top: 5px; }

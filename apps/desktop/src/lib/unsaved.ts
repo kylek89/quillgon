@@ -26,6 +26,9 @@ export function unsavedChanges(scope: 'navigate' | 'unload' = 'navigate'): strin
 export async function flushUnsaved(): Promise<void> {
   await Promise.all([...entries].filter((e) => e.flush && e.dirty()).map((e) => e.flush!().catch(() => false)));
 }
+export function hasPendingNavigationSave() {
+  return [...entries].some(e => e.inApp && e.flush && e.dirty());
+}
 
 export function useUnsavedChanges(dirty: boolean | (() => boolean), what: string, { inApp = true, flush }: { inApp?: boolean; flush?: () => Promise<boolean> } = {}) {
   const ref = useRef(dirty);
@@ -37,7 +40,7 @@ export function useUnsavedChanges(dirty: boolean | (() => boolean), what: string
       what,
       inApp,
       dirty: () => (typeof ref.current === 'function' ? ref.current() : ref.current),
-      flush: () => (flushRef.current ? flushRef.current() : Promise.resolve(false)),
+      flush: flushRef.current ? () => flushRef.current!() : undefined,
     };
     entries.add(entry);
     return () => void entries.delete(entry);

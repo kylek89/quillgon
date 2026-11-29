@@ -20,14 +20,14 @@ describe('dictation', () => {
     const store = GraphStore.open(copyFixture(), { noIndex: true });
     const p = store.project;
     p.book.models.frontier = { provider: 'openai', model: 'x' };
-    expect(voiceStatus(p)).toMatchObject({ ready: false, provider: 'openai' });
+    expect(voiceStatus(p)).toMatchObject({ ready: false, provider: 'local' });
     process.env.OPENAI_API_KEY = 'sk-test';
-    expect(voiceStatus(p)).toMatchObject({ ready: true, provider: 'openai', model: 'gpt-4o-mini-transcribe', local: false });
+    expect(voiceStatus(p)).toMatchObject({ ready: false, local: true });
     process.env.QUILLGON_WHISPER_CMD = '/usr/bin/whisper-cli';
     process.env.QUILLGON_WHISPER_MODEL = '/models/ggml-large-v3-turbo.bin';
     expect(voiceStatus(p)).toMatchObject({ ready: true, provider: 'local', local: true });
     p.book.voice.provider = 'openai';
-    expect(voiceStatus(p).provider).toBe('openai');
+    expect(voiceStatus(p)).toMatchObject({ready:true,provider:'openai',model:'gpt-4o-mini-transcribe',local:false});
     p.book.voice.provider = 'offline';
     expect(voiceStatus(p).provider).toBe('offline');
     store.close();

@@ -26,6 +26,7 @@ import { BookActivity } from './views/book-activity';
 import { EditReview } from './views/edit-review';
 import { DirectorChat } from './views/director-chat';
 import { ReadingCopy } from './views/reading-copy';
+import { PlaybackControls } from './components/read-aloud';
 import { NotebookView } from './views/notebook';
 import { ShareView } from './views/share';
 import { ResearchView } from './views/research';
@@ -118,6 +119,7 @@ function Shell() {
         {view}
       </main>
       <StatusBar />
+      <PlaybackControls key={project.dir} />
       <CommandPalette />
       <Toasts />
     </div>

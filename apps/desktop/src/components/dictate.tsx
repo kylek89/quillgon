@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, Mic, Square } from 'lucide-react';
 import { post } from '../lib/api';
 import { useApp } from '../lib/app';
+import { useUnsavedChanges } from '../lib/unsaved';
 import { blobToBase64, Recorder } from '../lib/recorder';
 import { cx } from '../lib/util';
 import { Tooltip } from './ui';
@@ -79,6 +80,7 @@ export function useDictation({ target, scene = null, long = false, session, onTe
   const chain = useRef<Promise<void>>(Promise.resolve());
   // The recorder handing over its last piece: a second stop must wait for it to be queued too.
   const stopping = useRef<Promise<void>>(Promise.resolve());
+  const draining = useRef(false);
   const pending = useRef(0);
   const targetRef = useRef(target);
   targetRef.current = target;
@@ -138,13 +140,17 @@ export function useDictation({ target, scene = null, long = false, session, onTe
       // Out of "listening" at once, so a second click cannot start another capture mid-flush.
       setState('tidying');
       const settle = () => void (!pending.current && setState('idle'));
-      stopping.current = r.stop().then((last) => (last ? send(last.wav) : settle()), settle);
+      draining.current = true;
+      stopping.current = r.stop().then((last) => (last ? send(last.wav) : settle()), settle).finally(() => {draining.current=false;});
     }
     await stopping.current;
     await chain.current;
   }, [send]);
 
   const toggle = useCallback(() => (rec.current ? stop() : pending.current ? undefined : start()), [start, stop]);
+  useUnsavedChanges(() => !!rec.current || pending.current > 0 || draining.current,'dictation in progress',{flush:async () => {
+    await stop();return !rec.current && !pending.current;
+  }});
   useEffect(() => () => void rec.current?.stop(), []);
   return { state, level, start, stop, toggle, ready, reason: project?.dictation?.reason, local: !!project?.dictation?.local };
 }

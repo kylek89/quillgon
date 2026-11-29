@@ -56,10 +56,9 @@ export function voiceStatus(p: Project): VoiceStatus {
   if (v.provider === 'offline' || (v.provider === 'auto' && isOffline(p) && !whisperCmd())) return { ready: true, provider: 'offline', model: 'placeholder', local: true };
   if (v.provider === 'local') return local();
   if (v.provider === 'openai') return openai();
-  // auto: on this computer when possible, then the cloud.
+  // A text-model key alone is not consent to send a microphone recording.
   if (whisperCmd() && whisperModel()) return local();
-  const o = openai();
-  return o.ready ? o : { ...o, reason: 'No speech recogniser is set up. Add an OpenAI API key, or point Quillgon at a local whisper.cpp (Settings → Voice explains how).' };
+  return { ready:false,provider:'local',model:'',local:true,reason:'Set up whisper.cpp for local dictation, or select OpenAI in Voice settings to send recordings for transcription.' };
 }
 
 export const DictateRequest = z.object({

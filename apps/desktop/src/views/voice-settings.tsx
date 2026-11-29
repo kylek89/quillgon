@@ -59,9 +59,9 @@ export function VoiceSettings() {
         <div className="grid-3">
           <Field label="Recogniser">
             <select className="select" value={v.provider} onChange={(e) => setV({ ...v, provider: e.target.value as Voice['provider'] })}>
-              <option value="auto">Automatic (this computer first)</option>
+              <option value="auto">Automatic local recogniser</option>
               <option value="local">whisper.cpp on this computer</option>
-              <option value="openai">OpenAI</option>
+              <option value="openai">Send recordings to OpenAI</option>
               <option value="offline">Offline placeholder</option>
             </select>
           </Field>

@@ -1,0 +1,55 @@
+name: Installed Windows studio
+on:
+  workflow_dispatch:
+  push:
+    branches: [fork/implementation]
+    paths:
+      - 'apps/desktop/electron/**'
+      - 'apps/desktop/scripts/*package*'
+      - 'apps/desktop/scripts/windows-runtime.mjs'
+      - 'apps/desktop/electron-builder.config.cjs'
+      - 'scripts/windows-*'
+      - '.github/workflows/windows-offline.yml'
+permissions:
+  contents: read
+jobs:
+  install-update:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install, edit, update, reopen and recover offline
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $install = Join-Path $env:RUNNER_TEMP 'quillgon-installed'
+          $profile = Join-Path $env:RUNNER_TEMP 'quillgon-clean-profile'
+          foreach ($version in @('0.1.1', '0.1.2')) {
+            $env:QUILLGON_VERSION = $version
+            pnpm -C apps/desktop dist
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $installer = (Resolve-Path "apps/desktop/release/Quillgon Studio-$version-win-x64.exe").Path
+            $p = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$install") -WindowStyle Hidden -PassThru -Wait
+            if ($p.ExitCode -ne 0) { throw "Installer returned $($p.ExitCode)" }
+            $phase = if ($version -eq '0.1.1') { 'seed' } else { 'verify' }
+            pnpm exec tsx scripts/windows-package-smoke.ts (Join-Path $install 'Quillgon.exe') $profile $phase
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $record = Get-FileHash -Algorithm SHA256 $installer
+          $runtime = Get-Content -Raw (Join-Path $install 'resources/server/runtime/manifest.json') | ConvertFrom-Json
+          @{ version=$version; commit=$env:GITHUB_SHA; installer=(Split-Path -Leaf $installer); sha256=$record.Hash; runtime=$runtime } |
+            ConvertTo-Json -Depth 5 | Set-Content 'apps/desktop/release/windows-manifest.json'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-offline-studio
+          path: |
+            apps/desktop/release/*-0.1.2-win-x64.exe
+            apps/desktop/release/windows-manifest.json
