@@ -29,7 +29,7 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 ## D. Director, sources, and edits
 
 - [x] QG-EP-008. Add book-wide Director Chat with persistent drafts, attachments, exact targeting, and schema-validated actions. Reopen and blend older planning choices.
-- [ ] QG-EP-009. Cite file revisions and exact spans throughout chat, reports, and call details. Reopen the assessed text after edits or moves.
+- [x] QG-EP-009. Cite file revisions and exact spans throughout chat, reports, and call details. Reopen the assessed text after edits or moves.
 - [x] QG-EP-010. Review and atomically apply independent groups, reject stale bases, preserve concurrent author edits, and recover interrupted writes.
 - [x] QG-EP-011. Search passages, aliases, settings, commands, reports and history. Restore filters, focus, chart point, and composer on Back.
 - [x] QG-EP-012. Import and retain original sources, extract searchable text, link subjects, and manage temporary chat pins independently of book attachments.
@@ -41,22 +41,28 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 
 - [x] QG-EP-016. Track sourced facts and conflicting beliefs, supersession, and independent A-to-B and B-to-A relationships over time.
 - [x] QG-EP-017. Separate reading order, occurrence, disclosure, knowledge, and off-page events in the timeline.
-- [ ] QG-EP-018. Reopen historical ripples at their original graph state and retain decision, finding, undo, and restore history.
+- [x] QG-EP-018. Reopen historical ripples at their original graph state and retain decision, finding, undo, and restore history.
 - [x] QG-EP-019. Restrict retrieval by accepted revision, reader/POV knowledge, scope, and permission. Support pin/exclude, lexical fallback and projection repair.
 - [x] QG-EP-020. Link series identities and sourced canon across volumes. Respect prequel disclosure limits and preserve evidence after a prior volume changes.
 - [x] QG-EP-021. Create custom world and material types, fields, aliases, relations and reviewable changes to book navigation.
 
 ## F. Editorial, publishing, and delivery
 
-- [ ] QG-EP-022. Save scoped editorial reports and actionable findings, including scenes affected by narration changes. Return to historical findings after correction.
+- [x] QG-EP-022. Save scoped editorial reports and actionable findings, including scenes affected by narration changes. Return to historical findings after correction.
 - [x] QG-EP-023. Read and export the approved edition to Markdown, DOCX, EPUB and PDF with cover, order and disclosure intact. Enforce intra-scene word cutoffs for reader questions, citations and follow-ups.
-- [ ] QG-EP-024. Review, scope, retract and restore learned procedures and preferences. Save planning alternatives and editable rationale with explicit writer sharing.
-- [ ] QG-EP-025. Provide passage and reading-copy playback, pause and resume. Verify local dictation, microphone and navigation in the installed app.
-- [ ] QG-EP-028. Manage versioned covers, portraits and reference art with briefs, costs, source entities, selection, archive, and export.
+- [x] QG-EP-024. Review, scope, retract and restore learned procedures and preferences. Save planning alternatives and editable rationale with explicit writer sharing.
+- [x] QG-EP-025. Provide passage and reading-copy playback, pause and resume. Verify local dictation, microphone and navigation in the installed app.
+- [x] QG-EP-028. Manage versioned covers, portraits and reference art with briefs, costs, source entities, selection, archive, and export.
 - [ ] QG-EP-026. Exercise offline Windows install/update, native SQLite, first launch, credentials, save/export/reopen/recover, native announcements, and review at 400% zoom.
 - [ ] Run the combined release workflow and verify each item against its acceptance case, including the 96-scene context ceiling, secret/audio exclusions, and portable restore.
 
 ## Batch verification log
+
+- Historical evidence and editorial review passed 360 Docker tests and [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46232234829). A report on the second chapter named *Homecoming* kept its cited passage after a rename and correction. The ripple test preserved a deferral, undo and restoration. Author procedures retained their evidence and earlier versions through scope changes, retraction and restoration.
+- Installed Windows voice acceptance used an actual local speech engine and the bundled Whisper recognizer with a virtual microphone. A selected line and an approved reading copy played, paused and resumed across views. A spoken sentence survived leaving a scene mid-take. A 61-second interview produced multiple local transcripts and stored the recordings with the answer. Audio and device secrets remained outside ordinary manuscript history.
+
+- Artwork and the final application build passed 362 Docker tests, both type checks, zero-warning lint and six Chromium workflows covering novels, life stories, guides, voice, responsive navigation and artwork. The optional live-provider test was skipped. A generated portrait retained the scene-specific physical description, exact prompt, route, model, usage and reported cost. An earlier scene did not display the later portrait. A full archive reproduced the selected EPUB cover byte for byte. A metadata-only restore retained the briefs and supported a subsequent backup.
+- The 96-scene, 33,720-word fixture held 409 facts. The largest measured scene prompt was the final writer prompt at 5,969 estimated tokens against the 8,000-token ceiling.
 
 ### Upstream decisions and branch maintenance
 

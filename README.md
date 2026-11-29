@@ -152,6 +152,10 @@ A command palette for every scene, character and thread, focus mode, and **keybo
 
 From the checkout, run `docker compose up --build -d studio` and open [the writing desk](http://127.0.0.1:4317). Books and recent projects persist in the `quillgon_books` volume across container updates. To stop the desk, run `docker compose down`.
 
+Open **Characters → Character dossier** to set a speaker’s voice, appearance, personality and psychology. Choose a scene to record how a trait changes, why it changes and when it expires. Open **Outline → Erotic scene planner** to enable encounter planning for an adult novel, set boundaries and compare an encounter’s intended relationship change with the draft.
+
+The [Epilogue adoption review](docs/epilogue-adoption-review.md) traces each feature to its source. The [master punchlist](docs/master-punchlist.md) records what the fork implements and how each batch was verified.
+
 Build the test environment with `docker compose build test`. Run `docker compose run --rm test pnpm test` for the offline suite or `docker compose run --rm test pnpm e2e` for the Chromium authoring workflow. Each test container gets its own temporary book storage.
 
 You need **Node.js 22 or newer**, **pnpm 10**, and **Git**.

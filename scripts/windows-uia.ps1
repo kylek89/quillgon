@@ -29,18 +29,22 @@ public static class QuillgonActivityProbe {
   public static void OnChange(object sender, AutomationEventArgs args) {
     try {
       var element = (AutomationElement)sender;
-      if (element.Current.Name.IndexOf("reader completed",StringComparison.OrdinalIgnoreCase)>=0) { Completed.Set(); return; }
+      string text = element.Current.Name;
+      object pattern;
+      if (element.TryGetCurrentPattern(TextPattern.Pattern,out pattern)) text += " " + ((TextPattern)pattern).DocumentRange.GetText(400);
       var names = element.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Text));
-      foreach (AutomationElement entry in names)
-        if (entry.Current.Name.IndexOf("reader completed",StringComparison.OrdinalIgnoreCase)>=0) { Completed.Set(); return; }
+      foreach (AutomationElement entry in names) text += " " + entry.Current.Name;
+      Console.WriteLine(args.EventId.ProgrammaticName + " | " + text);
+      if (text.IndexOf("reader completed",StringComparison.OrdinalIgnoreCase)>=0) Completed.Set();
     } catch(ElementNotAvailableException) { }
   }
   public static void Listen(AutomationElement window) {
     Automation.AddAutomationEventHandler(AutomationElementIdentifiers.LiveRegionChangedEvent,window,TreeScope.Subtree,OnChange);
+    Automation.AddAutomationEventHandler(AutomationElementIdentifiers.NotificationEvent,window,TreeScope.Subtree,OnChange);
   }
 }
 '@
 [QuillgonActivityProbe]::Listen($window)
 Write-Output 'READY FOR READER'
 if (![QuillgonActivityProbe]::Completed.WaitOne(60000)) { throw 'Windows did not announce completion of the reader report.' }
-Write-Output 'PASS: native LiveRegionChanged event announced reader completed.'
+Write-Output 'PASS: native accessibility event announced reader completed.'

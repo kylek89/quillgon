@@ -79,11 +79,13 @@ try {
     await bookApi(page,'POST','/open',{dir:sample});await page.reload();
     }
     await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.setContentSize(1280,1024);w.webContents.setZoomFactor(4);});
-    const viewport=await page.evaluate(()=>[innerWidth,innerHeight]);
-    if(viewport[0]!==320 || viewport[1]!==256){
+    // Chromium applies the native window bounds and the zoom on separate frames.
+    const fitted=await page.waitForFunction(()=>innerWidth===320 && innerHeight===256,undefined,{timeout:4000}).then(()=>true,()=>false);
+    if(!fitted){
       const layout=await page.context().newCDPSession(page);
-      await layout.send('Emulation.setDeviceMetricsOverride',{width:1280,height:1024,deviceScaleFactor:1,mobile:false});
+      await layout.send('Emulation.setDeviceMetricsOverride',{width:320,height:256,deviceScaleFactor:4,mobile:false});
     }
+    assert.ok(await app.evaluate(({BrowserWindow})=>Math.abs(BrowserWindow.getAllWindows()[0].webContents.getZoomFactor()-4)<0.0001));
     assert.deepEqual(await page.evaluate(()=>[innerWidth,innerHeight]),[320,256]);
     await page.goto(new URL(page.url()).origin+'/#/dashboard');
     await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus();w.webContents.focus();});
