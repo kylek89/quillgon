@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SceneVersions } from './scene-versions';
 import { SceneApproval } from './scene-approval';
+import { PassageNotes } from './passage-notes';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -55,6 +56,7 @@ export function SceneEditor({ id }: { id: string }) {
   const [facts, setFacts] = useState<ExtractionResult['diff'] | null>(null);
   const [styleOpen, setStyleOpen] = useState(false);
   const [approvalOpen,setApprovalOpen] = useState(false);
+  const [noteRange,setNoteRange] = useState<{ from: number;to: number } | null>(null);
   const [inspector, setInspector] = useState(() => loadPref('sceneInspector', false));
   const bookDir = p?.dir;
   useEffect(() => { if (bookDir) savePref(`lastScene:${bookDir}`, id); }, [bookDir, id]);
@@ -467,6 +469,12 @@ export function SceneEditor({ id }: { id: string }) {
           <span className="grow" />
           {!proseLocked && <MicButton dictation={dictation} hint="hold Alt+D" />}
           {detail.prose && <Button size="sm" variant="ghost" onClick={async () => {
+            const range = editorApi.current?.range() ?? { from: 0,to: 0 };
+            try { await saveProseFirst(); const trim = prose.text.length-prose.text.trimStart().length;
+              setNoteRange({ from: Math.max(0,range.from-trim),to: Math.min(prose.text.trim().length,Math.max(0,range.to-trim)) });
+            } catch (e) { fail('Could not open passage notes')(e); }
+          }}>Passage notes</Button>}
+          {detail.prose && <Button size="sm" variant="ghost" onClick={async () => {
             const range = editorApi.current?.range();
             try {
               await flushProse();
@@ -618,6 +626,7 @@ export function SceneEditor({ id }: { id: string }) {
       )}
 
       {approvalOpen && <SceneApproval scene={id} onClose={() => setApprovalOpen(false)} onAccepted={() => { void load(); refresh(); }} />}
+      {noteRange && <PassageNotes scene={id} selection={noteRange} onClose={() => setNoteRange(null)} />}
       {review && <ProseReviewDialog review={review} onClose={() => setReview(null)} onDone={() => (setReview(null), load(), refresh())} />}
 
       {facts && (

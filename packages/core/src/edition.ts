@@ -5,6 +5,7 @@ import { Id, SceneCard } from './schemas/index.js';
 import type { Project } from './project.js';
 import { storyStart } from './story-start.js';
 import { StoryStartReceipt } from './story-start-fields.js';
+import { AuthorshipSpans,sceneAuthorship } from './authorship.js';
 import { canonical, sha } from './util.js';
 import { sceneIdentity } from './scene-versions.js';
 
@@ -20,6 +21,7 @@ const Revision = z.object({
   chapterNumber: z.number().int().positive(), sceneNumber: z.number().int().positive(),
   povMode: z.string(), tense: z.string(),
   start: StoryStartReceipt.optional(),
+  authorship: AuthorshipSpans.optional(),
   boundaries: z.string(), explicitness: z.string(),
 });
 export type ApprovedRevision = z.infer<typeof Revision>;
@@ -63,6 +65,7 @@ export function approvalCandidate(p: Project, id: string) {
     chapterNumber: chapters.indexOf(chapter) + 1, sceneNumber: chapter.scenes.indexOf(id) + 1,
     povMode: p.book.pov_mode, tense: p.book.tense,
     start: storyStart(p,id).receipt,
+    authorship: sceneAuthorship(p.dir,id,entry.prose.body.replace(/\r\n/g,'\n')),
     boundaries: entry.card.encounter ? settings?.boundaries ?? '' : '',
     explicitness: entry.card.encounter ? settings?.explicitness ?? '' : '',
   };

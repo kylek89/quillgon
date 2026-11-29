@@ -120,14 +120,14 @@ export async function proposeEdit(store: GraphStore, raw: unknown) {
   await store.commit('Save edit proposal · ' + value.title, { files: [file, ...new Set(sources)] });
   return inspectEdit(store,value.id);
 }
-function prepare(store: GraphStore, group: Group) {
+function prepare(store: GraphStore, group: Group, origin: 'director'|'author'|'report') {
   store.reload();
   for (const e of group.changes) assertCurrent(store,e);
   const guards: FileChange[] = [];
   const edits = [...byScene(group.changes)].flatMap(([scene, ranges]) => {
     const file = paths.card(scene), card = currentFile(store.dir,file);
     guards.push({ file, before: card, after: card });
-    return store.planProseEdit(scene,reviewedText(store,scene,ranges));
+    return store.planProseEdit(scene,reviewedText(store,scene,ranges),origin === 'author' ? 'author' : 'revised');
   });
   return [...edits,...guards];
 }
@@ -143,9 +143,9 @@ export async function decideEdit(store: GraphStore, id: string, gid: string, raw
   let files: FileChange[] = [];
   if (vote.state === 'accepted') {
     const targets = [...byScene(group.changes).keys()];
-    prepare(store,group);
+    prepare(store,group,proposal.origin);
     await store.commit('Checkpoint author text before ' + group.title, { files: targets.flatMap(id => [paths.prose(id),paths.card(id)]) });
-    files = prepare(store,group);
+    files = prepare(store,group,proposal.origin);
   }
   files.push({ file: receipt(id,gid), before: null, after: print({ ...vote, at: new Date().toISOString() }) });
   applyFileTransaction(store.dir, files, partial);

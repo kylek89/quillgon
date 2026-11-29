@@ -48,6 +48,7 @@ function Publication({ edition }: { edition: string }) {
     try { await fn(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <details><summary>Publish approved edition</summary>{error && <p role="alert">{error}</p>}{saved && draft && <fieldset className="card stack" disabled={busy}><legend>Publication details</legend>
+    <label><input type="checkbox" checked={!!draft.passageDisclosure} onChange={e => setDraft({ ...draft,passageDisclosure: e.target.checked })} /> Include passage-by-passage authorship in the export</label>
     {([['title','Publication title'],['author','Author'],['series','Series name'],['volume','Volume number'],['front','Author’s note'],['disclosure','Authorship disclosure']] as const)
       .map(([key, label]) => <Field key={key} label={label}>{key === 'front' || key === 'disclosure'
         ? <textarea className="textarea" value={draft[key]} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />

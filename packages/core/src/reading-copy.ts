@@ -5,6 +5,7 @@ import { Id } from './schemas/index.js';
 export const PublicationMetadata = z.object({
   title: z.string().trim().min(1).max(300), author: z.string().trim().max(200).default(''),
   front: z.string().max(30000).default(''), disclosure: z.string().max(10000).default(''),
+  passageDisclosure: z.boolean().optional(),
   series: z.string().trim().max(300).default(''), volume: z.string().trim().max(40).default(''),
   cover: z.uuid().nullable().default(null),
 });

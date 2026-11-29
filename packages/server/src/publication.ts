@@ -50,6 +50,14 @@ function approvedCopy(store: GraphStore, edition?: string): Copy {
     sections.push({ id: 'chapter-' + ch.id, title: ch.title || ch.id, paragraphs });
   }
   if (meta.disclosure) sections.push({ id: 'disclosure', title: 'Authorship disclosure', paragraphs: split(meta.disclosure) });
+  if (meta.passageDisclosure) {
+    const paragraphs = index.chapters.flatMap(ch => ch.scenes.flatMap(s => {
+      const record = readApprovedRevision(store.dir,s.revision);
+      const ranges = record.authorship ?? [{ start: 0,end: record.passage.length,by: 'unrecorded' }];
+      return [ch.title + ' · ' + record.card.title,...ranges.map(r => r.by + ' · ' + r.start + '–' + r.end + ' · ' + record.passage.slice(r.start,r.end))];
+    }));
+    sections.push({ id: 'passage-authorship',title: 'Passage authorship',paragraphs });
+  }
   const accepted = Object.values(approvedEdition(store.dir, index.edition).accepted);
   const fingerprint = hash(canonical([1, index.edition, meta, cover && hash(cover)]));
   let date = accepted.flatMap(r => r.approvedAt ? [r.approvedAt] : []).sort().at(-1);

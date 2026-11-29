@@ -1,9 +1,13 @@
 import { approvalCandidate, approvedEdition, boundedCitation, readApprovedRevision, readAtPosition, readerEvidence, readingIndex } from '@quillgon/core';
 import { Binary, type RegisterRoute } from './routes.js';
 import { acceptExploration, explorationSource, saveExploration, sceneApproval, setStoryStart } from '@quillgon/core';
+import { passageNotes,writePassageNote,updatePassageNote } from '@quillgon/core';
 import { exportApproved, publicationForm, PublicationFormat, publicationTypes, savePublicationSettings } from './publication.js';
 
 export function registerEditionRoutes(route: RegisterRoute) {
+  route('GET','/api/edition/scenes/:id/notes',({ engine,params }) => passageNotes(engine.store,params.id));
+  route('POST','/api/edition/scenes/:id/notes',({ engine,params,body }) => writePassageNote(engine.store,params.id,body));
+  route('PUT','/api/edition/scenes/:id/notes/:note',({ engine,params,body }) => updatePassageNote(engine.store,params.id,params.note,body));
   route('GET','/api/edition/scenes/:id/review',({ engine,params }) => sceneApproval(engine.store,params.id));
   route('PUT','/api/edition/scenes/:id/start',({ engine,params,body }) => setStoryStart(engine.store,params.id,body));
   route('POST','/api/edition/scenes/:id/explore',({ engine,params,body }) => saveExploration(engine.store,params.id,body));

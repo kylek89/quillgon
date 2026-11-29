@@ -72,6 +72,7 @@ export async function saveExploration(store: GraphStore,scene: string,raw: unkno
   const id = edit.id ?? randomUUID(), file = location(id), before = currentFile(store.dir,file);
   const prior = before ? scratch.parse(JSON.parse(before)) : null;
   if (edit.id && (!prior || prior.scene !== scene || prior.accepted || prior.candidate !== edit.previous)) throw new Error('This exploratory draft has changed.');
+  store.ensureSceneVersion(scene);
   const { revision,record } = approvalCandidate(withPassage(store,scene,edit.passage),scene);
   const value = scratch.parse({ ...edit,id,scene,at: new Date().toISOString(),candidate: revision,accepted: null });
   const archive = 'canon/explorations/revisions/' + revision + '.json';
@@ -93,7 +94,7 @@ export async function acceptExploration(store: GraphStore,scene: string,id: stri
   const files = new Map<string,FileChange>();
   const write = (name: string,after: string) => { files.set(name,{ file: name,before: currentFile(store.dir,name),after }); };
   store.ensureSceneVersion(scene);
-  recordSceneVersion(store.dir,scene,entry.prose ? { title: entry.card.title,passage: entry.prose.body } : null,{ title: entry.card.title,passage: draft.passage },write);
+  recordSceneVersion(store.dir,scene,entry.prose ? { title: entry.card.title,passage: entry.prose.body } : null,{ title: entry.card.title,passage: draft.passage },write,undefined,'author');
   pinApprovedPassage(p,scene,write);
   write(paths.prose(scene),serialise.prose(p.scenes.get(scene)!.prose!));
   write(paths.card(scene),toYaml({ ...entry.card,status: 'approved' }));

@@ -33,8 +33,8 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 - [x] QG-EP-010. Review and atomically apply independent groups, reject stale bases, preserve concurrent author edits, and recover interrupted writes.
 - [ ] QG-EP-011. Search passages, aliases, settings, commands, reports and history. Restore filters, focus, chart point, and composer on Back.
 - [ ] QG-EP-012. Import and retain original sources, extract searchable text, link subjects, and manage temporary chat pins independently of book attachments.
-- [ ] QG-EP-013. Accept an exact scene with its entering state, viewpoint, position, and evidence. Keep exploratory scenes provisional until confirmed.
-- [ ] QG-EP-014. Direct edits at the cursor, across long passages and multiple scenes. Enforce POV, cast, exact requested quantities, passage and scene limits, and flashback-aware handoffs.
+- [x] QG-EP-013. Accept an exact scene with its entering state, viewpoint, position, and evidence. Keep exploratory scenes provisional until confirmed.
+- [x] QG-EP-014. Direct edits at the cursor, across long passages and multiple scenes. Enforce POV, cast, exact requested quantities, passage and scene limits, and flashback-aware handoffs.
 - [ ] QG-EP-015. Review discoveries before adding them to canon, resolve revision-anchored passage notes, and export passage authorship.
 
 ## E. Story evidence and series
@@ -75,6 +75,8 @@ The fork develops on `fork/implementation` and promotes verified commits to `sta
 GitHub confirmed `stable` as the fork's default branch. The six-commit integration at `f8f93e2` was promoted after [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46222193806) passed.
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
+
+- Scene approval and scoped direction passed 347 Docker tests and all three browser workflows. A later-chapter experiment stayed out of the approved export until acceptance. Revising the speaker’s starting voice made the old approval stale, and opening the old experiment still showed her earlier voice. A flashback used the approved Day 2 passage and excluded Day 10, a newer working rewrite and a later conversation. [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46228503682) passed all four jobs.
 
 - Director Chat and passage direction reached stable after 345 Docker tests and all three browser workflows passed. A 7,504-word rewrite used eight bounded calls. The remaining work on Director actions covers individually reviewed dossiers and rules. [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46228031401) passed all four jobs.
 

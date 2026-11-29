@@ -354,6 +354,16 @@ try {
   await page.getByRole('status').filter({ hasText: 'Keep her hesitation' }).waitFor();
   step('edit review: staged a passage, accepted its group and reopened the decision');
   await page.goto(base + '/#/scene/' + written.id);
+  await page.getByRole('button',{ name: 'Passage notes',exact: true }).click();
+  const annotations = page.getByRole('dialog',{ name: 'Passage notes and authorship' });
+  const selection = annotations.getByLabel('Select words to annotate');
+  await selection.focus(); await selection.press('Control+Home'); await selection.press('Control+Shift+ArrowRight');
+  await annotations.getByLabel('Passage note',{ exact: true }).fill('Check the first word.');
+  await annotations.getByRole('button',{ name: 'Save passage note' }).click();
+  await annotations.getByRole('button',{ name: 'Resolve note' }).click();
+  await annotations.getByRole('button',{ name: 'Reopen note' }).waitFor();
+  await annotations.getByRole('button',{ name: 'Read annotated words' }).click();
+  await annotations.locator('mark').waitFor(); await annotations.getByRole('button',{ name: 'Close',exact: true }).first().click();
   await page.getByRole('button',{ name: /^(Approve|Review approval)$/ }).click();
   const approvalDialog = page.getByRole('dialog',{ name: 'Scene approval' });
   await approvalDialog.getByText('Story start and continuity sources',{ exact: true }).click();

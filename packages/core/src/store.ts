@@ -4,6 +4,7 @@ import { pinApprovedPassage } from './edition.js';
 import { currentFile, recoverFileTransactions, type FileChange } from './file-transaction.js';
 import { draftRevision, recordSceneVersion, sceneIdentity, type SceneIdentity } from './scene-versions.js';
 import { ProfileHistory } from './character-fields.js';
+import type { AuthorshipKind } from './authorship.js';
 import path from 'node:path';
 import {
   Book,
@@ -419,7 +420,8 @@ export class GraphStore {
       body: body.trim(),
     };
     if (source === 'generated') next.meta.generated_from = cardHash(entry.card);
-    if (this.book.book_id) this.keepVersion(id, entry.prose ? { title: entry.card.title, passage: entry.prose.body } : null, { title: entry.card.title, passage: next.body });
+    if (this.book.book_id) this.keepVersion(id, entry.prose ? { title: entry.card.title, passage: entry.prose.body } : null, { title: entry.card.title, passage: next.body },
+      undefined,source === 'generated' && entry.prose?.body ? 'revised' : source);
     entry.prose = next;
     this.write(paths.prose(id), serialise.prose(next));
     this.after(`scene:${id}`);
@@ -427,7 +429,7 @@ export class GraphStore {
   }
 
   /** Prepare the same working draft and immutable versions as an author edit for a grouped decision. */
-  planProseEdit(id: string, body: string): FileChange[] {
+  planProseEdit(id: string, body: string, by: AuthorshipKind = 'author'): FileChange[] {
     const entry = this.scene(id);
     if (entry.card.id !== id || !entry.prose) throw new Error('Choose an independently identified working passage.');
     const files: FileChange[] = [];
@@ -438,7 +440,7 @@ export class GraphStore {
     const next = { meta: ProseMeta.parse({ ...entry.prose.meta, status: 'draft', word_count: wordCount(body) }), body: body.trim() };
     const raw = currentFile(this.dir, paths.prose(id));
     if (raw === null || parsers.prose(raw).body !== entry.prose.body) throw new Error('The source changed before preparing the reviewed passage.');
-    recordSceneVersion(this.dir, id, { title: entry.card.title, passage: entry.prose.body }, { title: entry.card.title, passage: next.body }, write);
+    recordSceneVersion(this.dir, id, { title: entry.card.title, passage: entry.prose.body }, { title: entry.card.title, passage: next.body }, write,undefined,by);
     files.push({ file: paths.prose(id), before: raw, after: serialise.prose(next) });
     return files;
   }
@@ -483,8 +485,8 @@ export class GraphStore {
   }
 
   private keepVersion(id: string, prior: { title: string; passage: string } | null, current: { title: string; passage: string },
-    creation?: { role: 'copy' | 'import'; parent?: SceneIdentity['parent']; importName?: string; sourceHash?: string }) {
-    return recordSceneVersion(this.dir, id, prior, current, (rel, text) => this.write(rel, text, true), creation);
+    creation?: { role: 'copy' | 'import'; parent?: SceneIdentity['parent']; importName?: string; sourceHash?: string }, by?: AuthorshipKind) {
+    return recordSceneVersion(this.dir, id, prior, current, (rel, text) => this.write(rel, text, true), creation,by);
   }
 
   ensureSceneVersion(id: string) {

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { Id } from './schemas/index.js';
 import { canonical, sha } from './util.js';
+import { recordedAuthorship,recordAuthorship,sceneAuthorship,transferAttribution,type AuthorshipKind } from './authorship.js';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const origin = z.object({ file: z.uuid(), revision: hash });
@@ -29,7 +30,7 @@ export function draftRevision(dir: string, file: string, revision: string) {
   return result;
 }
 export function recordSceneVersion(dir: string, folder: string, prior: { title: string; passage: string } | null,
-  current: { title: string; passage: string }, write: Write, creation?: { role: 'copy' | 'import'; parent?: z.infer<typeof origin>; importName?: string; sourceHash?: string }) {
+  current: { title: string; passage: string }, write: Write, creation?: { role: 'copy' | 'import'; parent?: z.infer<typeof origin>; importName?: string; sourceHash?: string }, by?: AuthorshipKind) {
   const old = creation ? null : sceneIdentity(dir, folder);
   if (old && old.folder !== folder) throw new Error('Separate this copied scene before changing its contents.');
   const file = old?.file ?? randomUUID();
@@ -42,6 +43,14 @@ export function recordSceneVersion(dir: string, folder: string, prior: { title: 
   };
   const original = old?.original ?? keep(prior ?? current);
   const previous = prior ? keep(prior) : original, working = keep(current);
+  if (by || creation || (old && working !== old.working)) {
+    const body = normalized(current.passage), origin = creation?.parent;
+    const parentBody = origin ? draftRevision(dir,origin.file,origin.revision).passage : '';
+    const attribution = origin ? transferAttribution(parentBody,body,recordedAuthorship(dir,origin.file,origin.revision,parentBody),'author')
+      : old ? sceneAuthorship(dir,folder,body,by ?? 'unrecorded')
+      : transferAttribution(normalized(prior?.passage ?? ''),body,prior?.passage ? [{ start: 0,end: normalized(prior.passage).length,by: 'unrecorded' }] : [],creation?.role === 'import' ? 'imported' : by ?? 'unrecorded');
+    recordAuthorship(dir,file,working,body,attribution,write);
+  }
   const history = [...(old?.history ?? [original])];
   for (const ref of prior ? [previous, working] : [working]) if (history.at(-1) !== ref) history.push(ref);
   const next: SceneIdentity = { ...old, file, folder, role: creation?.role ?? old?.role ?? 'original', original, working, history, ...creation };

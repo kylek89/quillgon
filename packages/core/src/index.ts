@@ -23,6 +23,8 @@ export * from './library.js';
 export * from './portable.js';
 export * from './character-fields.js';
 export * from './character-profiles.js';
+export * from './authorship.js';
+export * from './passage-notes.js';
 export * from './story-start-fields.js';
 export * from './story-start.js';
 export * from './explorations.js';
