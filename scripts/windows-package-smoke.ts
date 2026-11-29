@@ -41,9 +41,13 @@ try {
     await voiceFlow(page,true);
     await page.goto(new URL(page.url()).origin+'/#/reading');await page.getByText('Publish approved edition',{exact:true}).click();
     const epub=path.join(testHome,'approved.epub');
-    await app.evaluate(({session},file)=>{session.defaultSession.once('will-download',(_event,item)=>item.setSavePath(file));},epub);
+    await app.evaluate(({session},file)=>{
+      (globalThis as typeof globalThis & {downloadDone?:Promise<string>}).downloadDone=new Promise(resolve=>{
+        session.defaultSession.once('will-download',(_event,item)=>{item.setSavePath(file);item.once('done',(_event,state)=>resolve(state));});
+      });
+    },epub);
     await page.getByRole('button',{name:'EPUB',exact:true}).click();
-    for(let i=0;i<100 && !fs.existsSync(epub);i++) await page.waitForTimeout(100);
+    assert.equal(await app.evaluate(()=> (globalThis as typeof globalThis & {downloadDone?:Promise<string>}).downloadDone),'completed');
     assert.equal(fs.readFileSync(epub).toString('ascii',0,2),'PK');
     const lib=await bookApi(page,'GET','/library'),book=lib.books.find((b:{dir:string})=>path.resolve(b.dir)===sample).id;
     const point=await bookApi(page,'POST','/library/backups',{book,name:'Installed recovery drill'}), ed=await bookApi(page,'GET','/reading');
@@ -52,8 +56,35 @@ try {
     const issues=await bookApi(page,'GET','/library/integrity/'+book);assert.ok(issues.damaged.some((d:{revision:string})=>d.revision===rev));
     await bookApi(page,'POST','/library/archives/repair',{book,point:point.id,revision:rev});
     assert.equal((await bookApi(page,'GET','/library/integrity/'+book)).damaged.length,0);
+    const interview=path.join(testHome,'Novels','Recording drill');
+    await bookApi(page,'POST','/init',{dir:interview,title:'Recording drill',kind:'life-story',subject:'self',subject_name:'Harbour keeper',offline:true});
+    await page.goto(new URL(page.url()).origin+'/#/sessions');await page.reload();
+    await page.getByRole('button',{name:'Start',exact:true}).click();
+    const completed:string[]=[];
+    const capture=async(response:import('playwright-core').Response)=>{
+      if(response.url().endsWith('/api/dictate') && response.ok())completed.push(String((await response.json()).raw ?? ''));
+    };
+    page.on('response',capture);
+    await page.getByRole('button',{name:'Talk',exact:true}).click();
+    await page.getByRole('button',{name:'Stop dictating'}).waitFor();
+    // Exercise a real minute of the packaged recorder, its segment boundary and its final flush.
+    await page.waitForTimeout(61500);
+    await page.getByRole('button',{name:'Stop dictating'}).click();
+    for(let i=0;i<120 && completed.filter(Boolean).length<2;i++)await page.waitForTimeout(500);
+    assert.ok(completed.filter(v=>/lantern|water/i.test(v)).length>=2,JSON.stringify(completed));
+    await page.getByRole('button',{name:'Send',exact:true}).click();await page.locator('.author-turn audio').first().waitFor();
+    page.off('response',capture);
+    const recordings=fs.readdirSync(path.join(interview,'audio','session-1'));assert.ok(recordings.length>=2);
+    console.log('PASS: one minute of installed microphone dictation split, transcribed locally and retained with the interview answer');
+    await bookApi(page,'POST','/open',{dir:sample});await page.reload();
     }
-    await app.evaluate(({webContents})=>webContents.getAllWebContents()[0].setZoomFactor(4));
+    await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.setContentSize(1280,1024);w.webContents.setZoomFactor(4);});
+    const viewport=await page.evaluate(()=>[innerWidth,innerHeight]);
+    if(viewport[0]!==320 || viewport[1]!==256){
+      const layout=await page.context().newCDPSession(page);
+      await layout.send('Emulation.setDeviceMetricsOverride',{width:1280,height:1024,deviceScaleFactor:1,mobile:false});
+    }
+    assert.deepEqual(await page.evaluate(()=>[innerWidth,innerHeight]),[320,256]);
     await page.goto(new URL(page.url()).origin+'/#/dashboard');
     await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus();w.webContents.focus();});
     await page.getByRole('button',{name:'Continue writing',exact:true}).focus();
@@ -78,6 +109,9 @@ try {
         await page.getByLabel('Review group',{exact:true}).fill('Second bell');await page.getByRole('button',{name:'Add passage to proposal'}).click();
         await page.getByRole('button',{name:'Save for review'}).click();
         const group=page.getByRole('region',{name:'Second bell'});
+        await group.getByText(/^Original ·/).scrollIntoViewIfNeeded();await group.getByText(/^Proposed ·/).scrollIntoViewIfNeeded();
+        assert.ok((await group.innerText()).includes('A second bell answered.'));
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
         await group.getByLabel('Decision note').fill('The second bell marks the later hour.');
         await group.getByRole('button',{name:'Accept group'}).click();
         await group.getByRole('status').filter({hasText:'second bell marks'}).waitFor();
