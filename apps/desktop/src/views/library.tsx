@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { LibraryView, SeriesChange } from '@quillgon/core';
-import { Button, Field } from '../components/ui';
+import { Plus } from 'lucide-react';
+import { NewBookForm } from './new-book-form';
+import { Button, Dialog, Field } from '../components/ui';
 import { get, post } from '../lib/api';
 import { useApp } from '../lib/app';
 import { BackupPanel, RestoreArchive } from './backups';
@@ -85,10 +87,19 @@ export function LibraryPanel() {
 }
 
 export function LibraryPage() {
+  const [showNewBook, setShowNewBook] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const closeNewBook = () => { if (!creating) setShowNewBook(false); };
   const { route } = useApp(), [data,setData] = useState<LibraryView | null>(null),[error,setError] = useState('');
   useEffect(() => { if (route.id) get<LibraryView>('/library').then(setData,e => setError(e.message)); },[route.id]);
   const series = data?.series.find(s => s.id === route.id);
-  return <main className="page"><div className="page-inner"><div className="page-head"><h1>Library</h1></div>
+  return <main className="page"><div className="page-inner"><div className="page-head">
+      <h1>Library</h1>
+      <div className="actions"><Button variant="primary" icon={<Plus aria-hidden="true" />} aria-haspopup="dialog" onClick={() => setShowNewBook(true)}>New Book</Button></div>
+    </div>
+    {showNewBook && <Dialog title="New Book" onClose={closeNewBook}>
+      <NewBookForm busy={creating} setBusy={setCreating} onCancel={closeNewBook} />
+    </Dialog>}
     {series && <section className="card stack"><h2>{series.title}</h2>{data?.books.filter(b => b.series === series.id && !b.trashed).sort((a,b) => a.position-b.position).map(b => <p key={b.id}>{b.position+1}. {b.title}</p>)}</section>}
     {error && <p role="alert">{error}</p>}<LibraryPanel /></div></main>;
 }

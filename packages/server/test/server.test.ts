@@ -277,7 +277,7 @@ describe('server API boundary', () => {
 });
 
 describe('server jobs', () => {
-  it('run one at a time, and refuse a branch switch while one runs', async () => {
+  it('run one at a time and keep the current book and branch while work is pending', async () => {
     const order: string[] = [];
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
@@ -291,8 +291,16 @@ describe('server jobs', () => {
     });
     const queued = await api('GET', `/api/jobs/${b.job}`);
     expect(queued.stage).toBe('queued');
-    await expect(api('POST', '/api/branches/switch', { name: 'main' })).rejects.toMatchObject({ status: 409 });
-    release();
+    const currentBook = (await api('GET', '/api/health')).open;
+    const newDir = path.join(currentBook, 'second-book');
+    try {
+      await expect(api('POST', '/api/branches/switch', { name: 'main' })).rejects.toMatchObject({ status: 409 });
+      await expect(api('POST', '/api/init', { title: 'Second book', dir: newDir })).rejects.toMatchObject({ status: 409 });
+      expect((await api('GET', '/api/health')).open).toBe(currentBook);
+      expect(fs.existsSync(newDir)).toBe(false);
+    } finally {
+      release();
+    }
     for (;;) {
       if ((await api('GET', `/api/jobs/${b.job}`)).state === 'done') break;
       await new Promise((r) => setTimeout(r, 10));

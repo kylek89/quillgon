@@ -11,6 +11,7 @@ import {
   Engine,
   GraphStore,
   initProject,
+  type InitOptions,
   paths,
   SchemaError,
   InvalidRefError,
@@ -80,6 +81,7 @@ export class NovelServer {
   /** Jobs run one at a time: they share one store, one index and one git repo. */
   private queue: Promise<unknown> = Promise.resolve();
   private active = 0;
+  private creatingBook = false;
   /** Stops the research run in progress (one at a time; runs queue like every store job). */
   researchStop: AbortController | null = null;
   /** An external edit that arrived while a job was running; reloaded when the queue drains. */
@@ -143,6 +145,19 @@ export class NovelServer {
     return engine;
   }
 
+  private async createBook(dir: string, options: InitOptions) {
+    this.assertIdle('create a book');
+    this.creatingBook = true;
+    try {
+      const store = await initProject(dir, options);
+      store.close();
+      this.open(dir);
+      return { ok: true, dir };
+    } finally {
+      this.creatingBook = false;
+    }
+  }
+
   unloadBook() {
     this.assertIdle('close the book');
     this.stopWatching();
@@ -183,6 +198,7 @@ export class NovelServer {
 
   /** Refuse operations that replace the whole project (branch switch, revert) while a job runs. */
   assertIdle(what: string) {
+    if (this.creatingBook) throw new HttpError(409, 'A new book is being created. Please wait for it to open.');
     if (this.active) throw new HttpError(409, `wait for the running job to finish before you ${what}`);
   }
 
@@ -195,6 +211,7 @@ export class NovelServer {
 
   /** Run a long operation in the background; progress and completion go out over SSE. */
   job(name: string, work: JobWork, options: JobOptions = {}): { job: string } {
+    if (this.creatingBook) throw new HttpError(409, 'Wait for the new book to open before starting work.');
     if (!this.engine) throw new HttpError(409, 'Open a book before starting work.');
     const queued = options.queue !== false;
     const task = this.activity.create(journalFor(this.engine), name, queued && this.active > 0, options, work,
@@ -357,7 +374,7 @@ export class NovelServer {
         const dir = path.resolve(expandHome(body.dir));
         const kind = ['novel', 'life-story', 'memoir', 'guide'].includes(body.kind) ? body.kind : 'novel';
         const g = body.guide && typeof body.guide === 'object' ? body.guide : {};
-        const store = await initProject(dir, {
+        return server.createBook(dir, {
           title: body.title,
           genre: body.genre,
           target_words: Number(body.target_words) || undefined,
@@ -372,9 +389,6 @@ export class NovelServer {
           },
           ...(kind === 'guide' ? { guide: GuideSettings.partial().parse(pick(g, ['preset', 'reader', 'promise', 'method', 'jurisdiction', 'as_of'])) } : {}),
         });
-        store.close();
-        server.open(dir);
-        return { ok: true, dir };
       },
       true,
     );
@@ -382,6 +396,7 @@ export class NovelServer {
       'POST',
       '/api/open-sample',
       async ({ server }) => {
+        server.assertIdle('open the sample book');
         const dir = path.join(bookHome(), 'Novels', 'The-Tidekeepers-Ledger');
         if (!fs.existsSync(path.join(dir, paths.book))) {
           const here = path.dirname(fileURLToPath(import.meta.url));

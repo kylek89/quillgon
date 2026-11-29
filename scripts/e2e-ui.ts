@@ -3,7 +3,7 @@
  *  A. The phase 5 ripple scenario: change what Mara knows in s04 from the knowledge grid,
  *     review the ripple, accept one card and reject the other, accept a prose diff,
  *     apply the round, and confirm it was committed.
- *  B. A new book from the welcome screen through every Build gate to a reader run.
+ *  B. A new book from the Library through every Build gate to a reader run.
  *
  *   pnpm build && pnpm tsx scripts/e2e-ui.ts
  */
@@ -116,8 +116,32 @@ try {
   await page.getByRole('button',{name:'Retract instruction'}).click();await page.getByRole('button',{name:'Restore instruction'}).click();await page.getByRole('button',{name:'Retract instruction'}).waitFor();
   step('author instructions: accepted, retracted and restored a book-specific drafting instruction');
   console.log('B. A new book through every gate in the UI');
-  await page.evaluate(() => fetch('/api/init', { method: 'POST', headers: { 'content-type': 'application/json', 'x-quillgon-token': document.querySelector<HTMLMetaElement>('meta[name="quillgon-token"]')!.content }, body: JSON.stringify({ dir: '~/Novels/Glasshouse', title: 'The Glasshouse', target_words: 12000, offline: true }) }));
-  await page.goto(`${base}/#/build`);
+  const originalBook = await api('/project');
+  await page.getByRole('button', { name: 'Library', exact: true }).click();
+  const newBook = page.getByRole('button', { name: 'New Book', exact: true });
+  const setup = page.getByRole('dialog', { name: 'New Book' });
+  await newBook.click();
+  await setup.getByLabel('Title', { exact: true }).fill('Canceled idea');
+  await setup.getByRole('button', { name: 'Cancel' }).click();
+  if (!(await newBook.evaluate(el => el === document.activeElement)) || (await api('/health')).open !== originalBook.dir)
+    throw new Error('Cancel should return focus to New Book and leave the original book open');
+  await newBook.click();
+  await setup.getByLabel('Title', { exact: true }).fill('The Glasshouse');
+  await setup.getByLabel('Models', { exact: true }).selectOption('offline');
+  await setup.getByLabel('Folder', { exact: true }).fill(originalBook.dir);
+  await setup.getByRole('button', { name: 'Create book' }).click();
+  await setup.getByRole('alert').filter({ hasText: 'already has a book' }).waitFor();
+  if ((await api('/health')).open !== originalBook.dir || await setup.getByLabel('Title', { exact: true }).inputValue() !== 'The Glasshouse')
+    throw new Error('A folder conflict should preserve the current book and the new-book form');
+  await setup.getByLabel('Folder', { exact: true }).fill('~/Novels/Glasshouse');
+  await setup.getByRole('button', { name: 'Create book' }).click();
+  await page.waitForURL('**/#/build');
+  const createdBook = await api('/project');
+  const shelfBooks = (await api('/library')).books;
+  if (createdBook.book.title !== 'The Glasshouse' || createdBook.book.book_id === originalBook.book.book_id ||
+      ![createdBook, originalBook].every(p => shelfBooks.some((b: { id: string }) => b.id === p.book.book_id)))
+    throw new Error('Both the original and the newly opened book should be on the shelf');
+  step('Library: canceled, retried a folder conflict, and opened a new independent book on the same server');
   await page.getByPlaceholder(/harbourmaster drowns/).fill('A glasshouse whose orchids are watered every night, though the house has been empty for a year.');
   const talk = page.getByLabel('Message the thinking partner');
   await talk.fill('It belongs to Ines Varga now. It should feel humid and hushed.');
