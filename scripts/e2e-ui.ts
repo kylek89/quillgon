@@ -802,6 +802,13 @@ try {
   const volumes = shelf.getByRole('region', { name: 'The crossing', exact: true }).getByRole('article');
   if ((await volumes.count()) !== 2 || (await volumes.nth(0).getAttribute('aria-label')) !== 'The Glasshouse') throw new Error('The series shelf lost its volume order');
   await volumes.nth(1).getByText('Volume 2', { exact: true }).waitFor();
+  const rowSizes = await volumes.evaluateAll(rows => rows.map(row => {
+    const bounds = row.getBoundingClientRect(), thumb = row.querySelector('.shelf-cover')!.getBoundingClientRect();
+    return { top: bounds.top, bottom: bounds.bottom, thumbWidth: thumb.width };
+  }));
+  if (rowSizes[1].top < rowSizes[0].bottom - 1 || rowSizes.some(row => row.thumbWidth <= 0 || row.thumbWidth > 64)) {
+    throw new Error('The series should show one book per row with thumbnail covers');
+  }
   await volumes.nth(1).getByRole('button', { name: 'Open The independent volume', exact: true }).click();
   await page.getByRole('heading', { name: 'The independent volume', exact: true }).waitFor();
   step('library: previewed series membership, forked the current book, restored its copy from Trash and opened it');

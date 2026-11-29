@@ -103,26 +103,27 @@
 /* The library shelf */
 .bookshelf { display: grid; gap: var(--s-8); container-type: inline-size; }
 .shelf-tabs .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-subtle); }
-.shelf-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s-3); border-bottom: 1px solid var(--border); padding-bottom: var(--s-2); margin-bottom: var(--s-5); }
+.shelf-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s-3); border-bottom: 1px solid var(--border); padding-bottom: var(--s-2); margin-bottom: 0; }
 .shelf-heading h2 { margin: 0; font: 450 1.32rem/1.35 var(--font-prose); overflow-wrap: anywhere; }
 .shelf-heading > span, .shelf-meta { color: var(--text-2); font-size: var(--fs-label); }
-.shelf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.25rem), 1fr)); gap: var(--s-6) var(--s-4); align-items: start; }
-@container (min-width: 15rem) and (max-width: 24rem) {
-  .shelf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-5) var(--s-3); }
-}
-.shelf-card { min-width: 0; }
-.shelf-open { display: grid; gap: var(--s-3); width: 100%; padding: 0; border: 0; background: transparent; color: var(--text); text-align: start; cursor: pointer; }
-.shelf-open:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.shelf-list { --thumb-width: 60px; --row-gap: var(--s-4); }
+.shelf-row { position: relative; min-width: 0; border-bottom: 1px solid var(--border); }
+.shelf-open { display: grid; grid-template-columns: var(--thumb-width) minmax(0, 1fr); gap: var(--row-gap);
+  align-items: center; width: 100%; padding: var(--s-3) 0; border: 0; background: transparent; color: var(--text); text-align: start; cursor: pointer; }
+.shelf-open:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .shelf-open:hover .shelf-title { text-decoration: underline; text-underline-offset: 3px; }
-.shelf-cover { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 5 / 8; overflow: hidden; border-radius: 2px 6px 6px 2px;
-  color: #f7edda; background: var(--cloth, #344d43); box-shadow: inset 5px 0 #0002, inset 7px 0 #fff1, 1px 3px 6px #18251b20; }
+.shelf-cover { position: relative; align-self: start; display: grid; place-items: center; width: 100%; aspect-ratio: 5 / 8; overflow: hidden; border-radius: 1px 3px 3px 1px;
+  color: #f7edda; background: var(--cloth, #344d43); box-shadow: inset 3px 0 #0002, inset 4px 0 #fff1, 1px 2px 4px #18251b20; }
 .shelf-cover.cloth-1 { --cloth: #594354; } .shelf-cover.cloth-2 { --cloth: #3a4c64; } .shelf-cover.cloth-3 { --cloth: #70483a; }
 .shelf-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--surface); }
-.shelf-cover-title { width: 78%; border-block: 1px solid #f7edda66; padding-block: 12%; text-align: center; font: 450 clamp(1rem, 1.6vw, 1.4rem)/1.28 var(--font-prose); overflow-wrap: anywhere; }
-.shelf-title { font: 550 1.06rem/1.35 var(--font-prose); overflow-wrap: anywhere; }
-.shelf-meta { display: flex; align-items: center; min-height: 34px; justify-content: space-between; gap: 4px; }
-.shelf-meta .btn { flex-shrink: 0; min-width: 44px; min-height: 44px; }
-.shelf-premise { margin: 0; color: var(--text-2); font: 400 .9rem/1.5 var(--font-ui); overflow-wrap: anywhere; }
+.shelf-cover-title { width: 78%; text-align: center; font: 500 .61rem/1.2 var(--font-prose); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.shelf-copy { min-width: 0; display: grid; gap: 3px; }
+.shelf-title { padding-inline-end: 44px; font: 550 1.06rem/1.35 var(--font-prose); overflow-wrap: anywhere; }
+.shelf-meta { padding-inline-end: 44px; }
+.shelf-premise { margin-top: 4px; max-width: 80ch; color: var(--text-2); font: 400 .9rem/1.5 var(--font-ui); overflow-wrap: anywhere; }
+.shelf-row > .tooltip-host { position: absolute; inset-block-start: var(--s-3); inset-inline-end: 0; }
+.shelf-manage.btn { min-width: 44px; min-height: 44px; }
+@container (max-width: 24rem) { .shelf-list { --thumb-width: 48px; --row-gap: var(--s-3); } }
 .shelf-management { padding: 0; min-width: 0; margin: 0; border: 0; }
 /* The writing desk */
 .desk-inner { max-width: 1260px; padding: 34px 48px 56px; }

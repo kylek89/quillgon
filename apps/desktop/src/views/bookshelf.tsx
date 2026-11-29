@@ -16,21 +16,23 @@ function Cover({ book }: { book: LibraryCard }) {
   </span>;
 }
 
-function BookCard({ book, current, open, manage, busy }: {
+function BookRow({ book, current, open, manage, busy }: {
   book: LibraryCard; current?: string; open: (id: string) => void; manage: (id: string) => void; busy: boolean;
 }) {
   const available = !book.missing && !book.trashed;
-  return <article className="shelf-card" aria-label={book.title}>
+  return <article className="shelf-row" aria-label={book.title}>
     <button className="shelf-open" type="button" disabled={busy} aria-describedby={`shelf-premise-${book.id}`} aria-label={(available ? 'Open ' : 'Manage ') + book.title}
       onClick={() => (available ? open : manage)(book.id)}>
       <Cover key={book.cover ?? 'cloth'} book={book} />
-      <span className="shelf-title">{book.title}</span>
+      <span className="shelf-copy">
+        <span className="shelf-title">{book.title}</span>
+        <span className="shelf-meta">{book.series ? 'Volume ' + (book.position + 1) : kinds[book.kind] ?? book.kind}
+          {book.missing ? ' · Folder missing' : current === book.id ? ' · Currently open' : ''}</span>
+        <span id={`shelf-premise-${book.id}`} className="shelf-premise">{book.premise || (book.missing ? 'Reconnect the folder to see its premise.' : 'No premise yet.')}</span>
+      </span>
     </button>
-    <div className="shelf-meta"><span>{book.series ? 'Volume ' + (book.position + 1) : kinds[book.kind] ?? book.kind}
-      {book.missing ? ' · Folder missing' : current === book.id ? ' · Currently open' : ''}</span>
-      {available && <Button variant="ghost" size="sm" iconOnly icon={<Ellipsis aria-hidden="true" size={17} />}
-        tip={'Manage ' + book.title} aria-haspopup="dialog" disabled={busy} onClick={() => manage(book.id)} />}</div>
-    <p id={`shelf-premise-${book.id}`} className={'shelf-premise' + (book.premise ? '' : ' muted')}>{book.premise || (book.missing ? 'Reconnect the folder to see its premise.' : 'No premise yet.')}</p>
+    {available && <Button className="shelf-manage" variant="ghost" size="sm" iconOnly icon={<Ellipsis aria-hidden="true" size={17} />}
+      tip={'Manage ' + book.title} aria-haspopup="dialog" disabled={busy} onClick={() => manage(book.id)} />}
   </article>;
 }
 
@@ -50,7 +52,7 @@ export function Bookshelf({ data, books, seriesId, current, open, manage, busy }
   return <div className="bookshelf">{sections.map(s => <section className="shelf-group" key={s.id} aria-labelledby={'shelf-' + s.id}>
     <div className="shelf-heading"><h2 id={'shelf-' + s.id}>{s.title}</h2>
       <span>{s.archived && 'Archived · '}{s.books.length} {s.books.length === 1 ? 'book' : 'books'}</span></div>
-    {s.books.length ? <div className="shelf-grid">{s.books.map(book =>
-      <BookCard key={book.id} book={book} current={current} open={open} manage={manage} busy={busy} />)}</div> : <p>No books in this series.</p>}
+    {s.books.length ? <div className="shelf-list">{s.books.map(book =>
+      <BookRow key={book.id} book={book} current={current} open={open} manage={manage} busy={busy} />)}</div> : <p>No books in this series.</p>}
   </section>)}</div>;
 }
