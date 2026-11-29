@@ -30,9 +30,10 @@ export function Threads({ id }: { id?: string }) {
   const offer = useRippleOffer();
   const [editing, setEditing] = useState<Thread | null>(null);
   const tab = id === 'ledger' ? 'ledger' : 'threads';
+  const threads = p?.threads;
   useEffect(() => {
-    if (id && id !== 'ledger' && p) setEditing(p.threads.find((t) => t.id === id) ?? null);
-  }, [id, p?.threads]);
+    if (id && id !== 'ledger' && threads) setEditing(threads.find((t) => t.id === id) ?? null);
+  }, [id, threads]);
   if (!p) return null;
   const order = p.scenes.map((s) => s.id);
   const life = !!p.life;
@@ -259,7 +260,8 @@ export function Characters({ id }: { id?: string }) {
 function CharacterDetail({ c, onEdit }: { c: CharacterEntry; onEdit: () => void }) {
   const { project: p, go } = useApp();
   const offer = useRippleOffer();
-  const order = p!.scenes.map((s) => s.id);
+  const scenes = p!.scenes;
+  const order = useMemo(() => scenes.map((s) => s.id), [scenes]);
   const present = new Set(p!.scenes.filter((s) => s.card.characters.includes(c.id)).map((s) => s.id));
 
   // Knowledge at the end of each scene: the latest snapshot at or before it.
@@ -271,7 +273,7 @@ function CharacterDetail({ c, onEdit }: { c: CharacterEntry; onEdit: () => void 
       m.set(s, last ? { snap: last, own: !!c.state[s] } : null);
     }
     return m;
-  }, [c, order.join()]);
+  }, [c, order]);
   const facts = useMemo(() => {
     const ids = new Set<string>();
     for (const snap of Object.values(c.state)) snap.knows.forEach((f) => ids.add(f));

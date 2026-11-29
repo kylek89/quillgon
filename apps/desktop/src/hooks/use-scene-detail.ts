@@ -30,6 +30,7 @@ export function useSceneDetail(id: string, { refreshKey, prose, fetchScene = fet
   detailRef.current = detail;
 
   const seq = useRef(0);
+  const invalidate = useCallback(() => { seq.current++; }, []);
   const deps = useRef({ prose, fetchScene });
   deps.current = { prose, fetchScene };
 
@@ -56,10 +57,8 @@ export function useSceneDetail(id: string, { refreshKey, prose, fetchScene = fet
     setDetail(null);
     setCard(null);
     void load();
-    return () => {
-      seq.current++;
-    };
-  }, [load]);
+    return invalidate;
+  }, [load, invalidate]);
 
   const first = useRef(true);
   useEffect(() => {

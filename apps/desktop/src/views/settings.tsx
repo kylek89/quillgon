@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { BookOpen, Check, Cpu, Download, Mic, Palette, RotateCcw, ScrollText, Type, Waves, FolderOpen } from 'lucide-react';
 import { get, put } from '../lib/api';
 import { useApp } from '../lib/app';
@@ -70,8 +70,9 @@ function useSaver() {
 function BookSettings() {
   const { project: p } = useApp();
   const save = useSaver();
-  const [b, setB] = useState<Book>(p!.book);
-  useEffect(() => setB(p!.book), [p!.book]);
+  const book = p!.book;
+  const [b, setB] = useState<Book>(book);
+  useEffect(() => setB(book), [book]);
   return (
     <div className="stack lg">
       <div className="card stack lg">
@@ -163,8 +164,9 @@ const AGENT_DEFAULT: Record<string, string> = { interviewer: 'frontier', planner
 function ModelSettings() {
   const { project: p } = useApp();
   const save = useSaver();
-  const [b, setB] = useState<Book>(p!.book);
-  useEffect(() => setB(p!.book), [p!.book]);
+  const book = p!.book;
+  const [b, setB] = useState<Book>(book);
+  useEffect(() => setB(book), [book]);
   const tier = (t: (typeof TIERS)[number]) => ({ ...DEFAULT_MODELS[t], ...(b.models[t] ?? {}) });
   const setTier = (t: (typeof TIERS)[number], patch: object) => setB({ ...b, models: { ...b.models, [t]: { ...tier(t), ...patch } } });
   const offline = tier('frontier').provider === 'offline';
@@ -299,15 +301,11 @@ function PromptSettings() {
   const [prompts, setPrompts] = useState<{ name: string; text: string; builtin: string; overridden: boolean }[]>([]);
   const [sel, setSel] = useState('writer');
   const [text, setText] = useState('');
-  const load = () =>
-    get('/prompts').then((ps) => {
-      setPrompts(ps);
-      setText(ps.find((x: { name: string }) => x.name === sel)?.text ?? '');
-    });
+  const load = useCallback(() => get('/prompts').then(setPrompts), []);
   useEffect(() => {
     load();
-  }, []);
-  useEffect(() => setText(prompts.find((x) => x.name === sel)?.text ?? ''), [sel]);
+  }, [load]);
+  useEffect(() => setText(prompts.find((x) => x.name === sel)?.text ?? ''), [sel, prompts]);
   const cur = prompts.find((x) => x.name === sel);
   return (
     <div className="card stack">

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, MessageCircleQuestion, Pin, Plus, RefreshCw, Sparkles, Wand2, X, PenLine, Telescope, Shuffle, Layers, BookText, Pencil, ScanSearch, Link2 } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { useApp } from '../lib/app';
@@ -21,10 +21,10 @@ interface PipelineState {
 export function Build({ step }: { step?: string }) {
   const { project: p, go, jobs, fail } = useApp();
   const [state, setState] = useState<PipelineState | null>(null);
-  const load = () => get<PipelineState>('/pipeline').then(setState, fail('Could not load the planning state'));
+  const load = useCallback(() => get<PipelineState>('/pipeline').then(setState, fail('Could not load the planning state')), [fail]);
   useEffect(() => {
     load();
-  }, [p?.book.stage, p?.plotPoints.length, p?.structure]);
+  }, [load, p?.book.stage, p?.plotPoints.length, p?.structure]);
   if (!p) return null;
   const stage = p.book.stage;
   const at = STAGES.findIndex((s) => s.id === stage);
@@ -57,13 +57,16 @@ export function Build({ step }: { step?: string }) {
 function IntentStep({ state, reload, job }: { state: PipelineState | null; reload: () => void; job: any }) {
   const { project: p, job: run, refresh, toast, go } = useApp();
   const iv = state?.interview;
+  // An unrelated snapshot refresh must preserve the intent currently being edited.
+  const bookIntent = useRef(p!.intent);
+  bookIntent.current = p!.intent;
   const [premise, setPremise] = useState(p!.intent.premise || iv?.premise || '');
   const [answers, setAnswers] = useState<string[]>([]);
   const [draft, setDraft] = useState<Intent | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (iv?.intent) setDraft({ ...p!.intent, ...iv.intent } as Intent);
-    else if (p!.intent.approved) setDraft(p!.intent);
+    if (iv?.intent) setDraft({ ...bookIntent.current, ...iv.intent } as Intent);
+    else if (bookIntent.current.approved) setDraft(bookIntent.current);
   }, [iv]);
   useEffect(() => {
     if (iv?.questions) setAnswers((a) => iv.questions.map((_, i) => a[i] ?? ''));

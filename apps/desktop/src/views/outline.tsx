@@ -16,9 +16,10 @@ export function Outline() {
   const { project: p, go, toast, refresh, markSaved } = useApp();
   const [rows, setRows] = useState<Row[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
+  const structure = p?.structure;
   useEffect(() => {
-    if (p) setRows(flatten(p.structure));
-  }, [p?.structure]);
+    if (structure) setRows(flatten(structure));
+  }, [structure]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const byId = useMemo(() => new Map((p?.scenes ?? []).map((s) => [s.id, s])), [p?.scenes]);
 

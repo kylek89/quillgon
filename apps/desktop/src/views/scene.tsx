@@ -53,7 +53,8 @@ export function SceneEditor({ id }: { id: string }) {
   const [facts, setFacts] = useState<ExtractionResult['diff'] | null>(null);
   const [styleOpen, setStyleOpen] = useState(false);
   const [inspector, setInspector] = useState(() => loadPref('sceneInspector', false));
-  useEffect(() => { if (p) savePref(`lastScene:${p.dir}`, id); }, [p?.dir, id]);
+  const bookDir = p?.dir;
+  useEffect(() => { if (bookDir) savePref(`lastScene:${bookDir}`, id); }, [bookDir, id]);
   const [jump, setJump] = useState<{ from: number; to: number } | null>(null);
   const editorApi = useRef<EditorApi | null>(null);
   const mounted = useRef(true);

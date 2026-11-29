@@ -30,7 +30,7 @@ export function Welcome() {
 
   useEffect(() => {
     get('/health').then((h) => setRecent(h.recent ?? []), fail('Could not reach the Quillgon server'));
-  }, []);
+  }, [fail]);
 
   const open = async (d: string) => {
     setBusy(true);

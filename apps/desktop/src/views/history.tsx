@@ -31,14 +31,14 @@ export function HistoryView({ id }: { id?: string }) {
       setLog(l);
       if (!compareBranch) setSel(id && l.some((c) => c.hash === id) ? id : (l[0]?.hash ?? null));
     }, fail('Could not load the history'));
-  }, [p?.totals.words, p?.ripple?.round, id]);
+  }, [p?.totals.words, p?.ripple?.round, id, compareBranch, fail]);
   useEffect(() => {
     if (sel) get(`/history/${sel}`).then(setPatch, fail('Could not load that change'));
-  }, [sel]);
+  }, [sel, fail]);
   useEffect(() => {
     if (compareBranch) get<Compare>(`/branches/compare?a=main&b=${encodeURIComponent(compareBranch)}`).then(setCmp, fail('Could not compare the what-if'));
     else setCmp(null);
-  }, [compareBranch]);
+  }, [compareBranch, fail]);
 
   if (!p) return null;
   const revert = async (hash: string) => {

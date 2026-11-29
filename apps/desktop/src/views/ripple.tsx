@@ -48,7 +48,7 @@ export function RippleReview() {
   }, [load, fail, p?.ripple?.round]);
 
   const round = data?.rounds[data.rounds.length - 1];
-  const items = round?.items ?? [];
+  const items = useMemo(() => round?.items ?? [], [round?.items]);
   useEffect(() => {
     if (items.length && (!sel || !items.some((i) => i.scene === sel))) setSel(items[0].scene);
   }, [items, sel]);

@@ -30,9 +30,10 @@ function Shell() {
     document.documentElement.style.setProperty('--prose-measure', `${loadPref('measure', 66)}ch`);
     document.body.classList.toggle('is-mac', isMac && !!window.quillgon);
   }, []);
+  const bookTitle = project?.book.title;
   useEffect(() => {
-    if (project) document.title = `${project.book.title} — Quillgon`;
-  }, [project?.book.title]);
+    if (bookTitle) document.title = `${bookTitle} — Quillgon`;
+  }, [bookTitle]);
 
   if (loading) return <div className="welcome" />;
   if (!project)

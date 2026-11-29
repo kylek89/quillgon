@@ -70,7 +70,8 @@ export function IdeaStep({ job }: { job: any }) {
   const [own, setOwn] = useState('');
   const [focus, setFocus] = useState<string | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => setBoard(p!.idea), [p!.idea]);
+  const idea = p!.idea;
+  useEffect(() => setBoard(idea), [idea]);
   // The partner can write the seed and genre too.
   useEffect(() => setSeed(board.seed), [board.seed]);
   useEffect(() => setGenre(board.genre), [board.genre]);
