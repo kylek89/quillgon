@@ -283,6 +283,13 @@
   .dialog-foot { flex-wrap: wrap; }
 }
 /* Hidden tooltip content must not widen the viewport or enter the accessibility tree. */
+@media (max-width: 390px) {
+  .app, .app.rail { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .topbar, .statusbar { min-width: 0; flex-wrap: wrap; height: auto; padding-block: 3px; }
+  .topbar .spacer { display: none; }
+  .topbar .crumbs { flex: 1 1 2rem; }
+  .statusbar { gap: 4px 8px; }
+}
 .tooltip { display: none; }
 .tooltip-host:hover .tooltip, .tooltip-host:has(:focus-visible) .tooltip { display: flex; opacity: 1; }
 .topbar .tooltip { top: calc(100% + 8px); bottom: auto; right: 0; left: auto; transform: none; }

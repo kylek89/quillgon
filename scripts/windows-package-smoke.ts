@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { _electron } from 'playwright-core';
 import { synthesizeLocal } from '../packages/server/src/read-aloud.js';
 import { bookApi,voiceFlow,voiceLine } from './voice-flow.js';
@@ -32,6 +32,7 @@ try {
     await bookApi(page,'POST','/providers',{name:'Windows offline test',provider:'openai-compatible',endpoint:'http://127.0.0.1:9/v1',model:'local-test',key:'disposable-install-probe'});
     fs.writeFileSync(path.join(testHome,'seeded'),'yes');console.log('PASS: clean launch, packaged Git and SQLite, saved scene and device credential');
   } else {
+    if (phase!=='access') {
     if (fs.existsSync(path.join(testHome,'seeded'))) {
       const saved=await bookApi(page,'GET','/edition/scenes/s01/candidate');assert.equal(saved.record.passage,witness);
       const state=await bookApi(page,'GET','/providers');assert.ok(state.profiles.some((p:{name:string})=>p.name==='Windows offline test'));
@@ -51,13 +52,38 @@ try {
     const issues=await bookApi(page,'GET','/library/integrity/'+book);assert.ok(issues.damaged.some((d:{revision:string})=>d.revision===rev));
     await bookApi(page,'POST','/library/archives/repair',{book,point:point.id,revision:rev});
     assert.equal((await bookApi(page,'GET','/library/integrity/'+book)).damaged.length,0);
+    }
     await app.evaluate(({webContents})=>webContents.getAllWebContents()[0].setZoomFactor(4));
     await page.goto(new URL(page.url()).origin+'/#/dashboard');
+    await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus();w.webContents.focus();});
     await page.getByRole('button',{name:'Continue writing',exact:true}).focus();
-    const sizes=await page.evaluate(()=>({available:innerWidth,actual:document.documentElement.scrollWidth}));assert.ok(sizes.actual<=sizes.available+2,JSON.stringify(sizes));
-    if (phase==='verify') {
+    await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    const sizes=await page.evaluate(()=>({available:innerWidth,actual:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+2).slice(0,12).map(e=>e.tagName+'.'+e.className)}));assert.ok(sizes.actual<=sizes.available+2,JSON.stringify(sizes));
+    if (phase==='verify' || phase==='access') {
       const probe=fs.readFileSync(path.resolve('scripts/windows-uia.ps1'),'utf8');
-      const out=execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command','& {\n'+probe+'\n} -AppPid '+Number(app.process().pid)],{encoding:'utf8',timeout:30000,windowsHide:true});console.log(out.trim());
+      const hwnd=await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].getNativeWindowHandle().readUInt32LE(0));
+      const native=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command','& {\n'+probe+'\n} -WindowHandle '+hwnd],{timeout:90000,windowsHide:true});
+      let output='';native.stdout.on('data',b=>{output+=b;});native.stderr.on('data',b=>{output+=b;});
+      const ended=new Promise<number|null>(resolve=>native.once('exit',resolve));
+      try {
+        for(let i=0;i<150 && native.exitCode===null && !output.includes('READY FOR READER');i++) await page.waitForTimeout(100);
+        assert.ok(output.includes('READY FOR READER'),output);
+        await page.goto(new URL(page.url()).origin+'/#/director');const composer=page.getByLabel('Message to the Director');
+        await composer.fill('The witness still needs a voice.');await composer.focus();
+        await bookApi(page,'POST','/quality/reader',{});assert.equal(await ended,0,output);
+        assert.equal(await composer.inputValue(),'The witness still needs a voice.');assert.ok(await composer.evaluate(e=>e===document.activeElement));
+        await page.goto(new URL(page.url()).origin+'/#/edits');await page.getByLabel('Proposal title').fill('Accessible passage review');
+        const source=await page.getByLabel('Working passage',{exact:true}).inputValue();
+        await page.getByLabel('Replacement text').fill(source+' A second bell answered.');
+        await page.getByLabel('Review group',{exact:true}).fill('Second bell');await page.getByRole('button',{name:'Add passage to proposal'}).click();
+        await page.getByRole('button',{name:'Save for review'}).click();
+        const group=page.getByRole('region',{name:'Second bell'});
+        await group.getByLabel('Decision note').fill('The second bell marks the later hour.');
+        await group.getByRole('button',{name:'Accept group'}).click();
+        await group.getByRole('status').filter({hasText:'second bell marks'}).waitFor();
+        await page.goto(new URL(page.url()).origin+'/#/director');assert.equal(await composer.inputValue(),'The witness still needs a voice.');
+        console.log(output.trim());
+      } finally {if(native.exitCode===null)native.kill();}
     }
     console.log('PASS: packaged local recognition and playback, approved EPUB, damaged citation recovery, and 400% zoom');
   }
