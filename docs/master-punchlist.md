@@ -6,7 +6,7 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 
 - [x] Run Quillgon and its offline test workflows in an isolated Compose project. Publish the UI on loopback and persist books across container replacement.
 - [x] QG-EP-000. Fix Windows ripple rollback, eval timing, the default-cards race, and hook warnings. Run the full offline suite and the new-book browser flow twice from a fresh Windows checkout. Add Windows CI.
-- [ ] QG-EP-001. Decide all six post-default commits and the older desktop fixes, integrate the selected changes, and establish the fork's stable branch and upstream sync procedure.
+- [x] QG-EP-001. Decide all six post-default commits and the older desktop fixes, integrate the selected changes, and establish the fork's stable branch and upstream sync procedure.
 - [x] QG-EP-002. Split server route registration and CLI commands along domain boundaries and keep new workspace views in their own modules.
 
 ## B. Authoring and the erotic scene planner
@@ -19,7 +19,7 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 
 ## C. Library, editions, and recovery
 
-- [ ] QG-EP-003. Assign stable book IDs, register and relocate folders, order and fork books, recover trash, and preview series membership changes.
+- [x] QG-EP-003. Assign stable book IDs, register and relocate folders, order and fork books, recover trash, and preview series membership changes.
 - [ ] QG-EP-005. Pin approved text and placement to immutable revisions and preserve original/import/copy identity through edits, renames, archive, and restore.
 - [ ] QG-EP-004. Snapshot and restore books and series with checksums, retention, diagnostics, and crash recovery. Repair a historical citation while keeping the later draft.
 - [ ] QG-EP-006. Persist runs, individual calls, partial progress and retry state. Recover after restart and announce completion across views.
@@ -71,7 +71,11 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 
 The fork develops on `fork/implementation` and promotes verified commits to `stable`. The `upstream` remote tracks the original project. Fetch it, inspect changes against the last integrated upstream commit, record adoption decisions here, and integrate them on the implementation branch. After the Docker regressions and Windows and Linux CI pass, fast-forward `stable` to the verified commit.
 
+GitHub confirmed `stable` as the fork's default branch. The six-commit integration at `f8f93e2` was promoted after [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46222193806) passed.
+
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
+
+- Batch C, book library. Docker passed 325 offline tests with one live test skipped, both type checks, and zero-warning lint. Chromium created a series, reviewed membership, forked a book, recovered the copy from Trash and opened it. The core tests relocated a legacy book, reopened its registry, rejected stale series previews, and preserved both an approved passage and its later working draft in the fork. A Windows UI run also exposed overlapping Git commits during a character save. Book writes now serialize per checkout, and the regression checks that three concurrent saves retain separate commit contents.
 
 - Batch A, domain refactor. Compared route and command inventories before and after the move. All 159 original inline routes and all 32 CLI commands survived. Docker passed 322 offline tests, both type checks, zero-warning lint, and the novel, life-story and guide browser workflows.
 

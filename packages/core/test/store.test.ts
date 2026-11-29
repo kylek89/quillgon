@@ -21,6 +21,24 @@ describe('phase 1: schemas and store', () => {
     store.close();
   });
 
+  it('keeps simultaneous character and scene saves in separate commits across open handles', async () => {
+    const dir = copyFixture();
+    const first = GraphStore.open(dir, { noIndex: true });
+    const second = GraphStore.open(dir, { noIndex: true });
+    try {
+      await first.repo.init();
+      await first.checkpoint('Initial');
+      const filenames = ['characters/mara/voice.md', 'scenes/s03/card.yaml', 'scenes/s04/prose.md'];
+      for (const file of filenames) fs.appendFileSync(path.join(dir, file), '\n');
+      const commits = await Promise.all(filenames.map((file, i) =>
+        (i % 2 ? first : second).repo.commit('Save ' + file, { files: [file] })));
+      for (const [i, hash] of commits.entries()) {
+        expect(hash).toBeTruthy();
+        expect((await first.repo.show(hash!)).files).toEqual([filenames[i]]);
+      }
+    } finally { first.close(); second.close(); }
+  });
+
   const corruptions: [string, string, (t: string) => string, { file: string; path: string; message: RegExp }][] = [
     ['unknown pov character', 'scenes/s03/card.yaml', (t) => t.replace('pov: mara', 'pov: nobody'), { file: 'scenes/s03/card.yaml', path: 'pov', message: /character "nobody" does not exist/ }],
     ['beats is not a list', 'scenes/s05/card.yaml', (t) => t.replace(/beats:\n( {2}- .*\n)+/, 'beats: just one beat\n'), { file: 'scenes/s05/card.yaml', path: 'beats', message: /expected array/ }],

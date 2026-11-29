@@ -57,9 +57,21 @@ export interface Commit {
  * No custom branching logic: git does it.
  */
 export class Repo {
+  private static pendingWrites = new Map<string, Promise<void>>();
   readonly git: SimpleGit;
   constructor(readonly dir: string) {
     this.git = simpleGit({ baseDir: dir });
+  }
+
+  // Each operation owns the index through staging, committing and any branch switch.
+  private async write<T>(operation: () => Promise<T>): Promise<T> {
+    const key = fs.realpathSync.native(this.dir);
+    const previous = Repo.pendingWrites.get(key) ?? Promise.resolve();
+    const next = previous.then(operation);
+    const settled = next.then(() => {}, () => {});
+    Repo.pendingWrites.set(key, settled);
+    try { return await next; }
+    finally { if (Repo.pendingWrites.get(key) === settled) Repo.pendingWrites.delete(key); }
   }
 
   isRepo(): boolean {
@@ -67,6 +79,10 @@ export class Repo {
   }
 
   async init() {
+    return this.write(() => this.initUnlocked());
+  }
+
+  private async initUnlocked() {
     if (this.isRepo()) return this.ensureIgnored();
     await this.git.init(['-b', 'main']);
     this.ensureIgnored();
@@ -98,6 +114,10 @@ export class Repo {
    * everything except those paths. Returns the hash, or null if there was nothing to commit.
    */
   async commit(message: string, opts: string[] | { files?: string[]; exclude?: string[] } = {}): Promise<string | null> {
+    return this.write(() => this.commitUnlocked(message, opts));
+  }
+
+  private async commitUnlocked(message: string, opts: string[] | { files?: string[]; exclude?: string[] } = {}): Promise<string | null> {
     if (!this.isRepo()) return null;
     const { files, exclude } = Array.isArray(opts) ? { files: opts, exclude: undefined } : opts;
     await this.ensureIdentity();
@@ -169,23 +189,31 @@ export class Repo {
   /** Start a "what if": commit pending work, then branch from here. */
   async createBranch(name: string) {
     assertBranch(name);
-    await this.commit(`Checkpoint before what-if "${name}"`);
-    await this.git.checkoutLocalBranch(name);
+    return this.write(async () => {
+      await this.commitUnlocked(`Checkpoint before what-if "${name}"`);
+      await this.git.checkoutLocalBranch(name);
+    });
   }
 
   async switchBranch(name: string) {
     assertBranch(name);
-    await this.commit(`Checkpoint before switching to "${name}"`);
-    await this.git.checkout(name);
+    return this.write(async () => {
+      await this.commitUnlocked(`Checkpoint before switching to "${name}"`);
+      await this.git.checkout(name);
+    });
   }
 
   async deleteBranch(name: string) {
     assertBranch(name);
-    await this.git.deleteLocalBranch(name, true);
+    await this.write(() => this.git.deleteLocalBranch(name, true));
   }
 
   async merge(from: string): Promise<{ ok: boolean; conflicts: string[] }> {
     assertBranch(from);
+    return this.write(() => this.mergeUnlocked(from));
+  }
+
+  private async mergeUnlocked(from: string): Promise<{ ok: boolean; conflicts: string[] }> {
     try {
       await this.git.merge([from, '--no-ff', '-m', `Merge what-if "${from}"`]);
       return { ok: true, conflicts: [] };
@@ -215,6 +243,10 @@ export class Repo {
   async revertAll(hashes: string[], message: string): Promise<string | null> {
     for (const h of hashes) assertRef(h, 'commit');
     if (!hashes.length) return null;
+    return this.write(() => this.revertUnlocked(hashes, message));
+  }
+
+  private async revertUnlocked(hashes: string[], message: string): Promise<string | null> {
     const head = await this.head();
     if (!head) throw new Error('nothing to revert: the book has no commits');
     if ((await this.git.raw(['status', '--porcelain', '--untracked-files=no'])).trim()) {
@@ -263,6 +295,10 @@ export class Repo {
   async restore(ref: string, rels: string[]) {
     assertRef(ref);
     if (!rels.length) return;
+    return this.write(() => this.restoreUnlocked(ref, rels));
+  }
+
+  private async restoreUnlocked(ref: string, rels: string[]) {
     const existed = new Set((await this.git.raw(['ls-tree', '-r', '--name-only', ref, '--', ...rels.map((r) => `:(literal)${r}`)])).split('\n').filter(Boolean));
     const back = rels.filter((r) => existed.has(r));
     if (back.length) await this.git.raw(['checkout', ref, '--', ...back.map((r) => `:(literal)${r}`)]);

@@ -20,6 +20,8 @@ const PRESETS: { value: Preset; label: string }[] = [
   { value: 'general', label: 'Something else' },
 ];
 
+import { WelcomeLibrary } from './library';
+
 export function Welcome() {
   const { refresh, toast, go, fail } = useApp();
   const [recent, setRecent] = useState<{ dir: string; title: string; opened: string; kind?: Kind }[]>([]);
@@ -110,6 +112,7 @@ export function Welcome() {
         </div>
         <h1>Quillgon</h1>
         <p className="tag">A considered space for your next book. From the first idea to the final page.</p>
+        <WelcomeLibrary />
         <div className="welcome-grid">
           <div className="card">
             <h3>Start a new book</h3>

@@ -198,6 +198,8 @@ export const EncounterPlan = z.object({
 export type EncounterPlan = z.infer<typeof EncounterPlan>;
 
 export const Book = z.object({
+  book_id: z.uuid().optional(),
+  forked_from: z.uuid().optional(),
   encounter_planner: EncounterSettings.optional(),
   title: z.string().min(1),
   kind: BookKind.default('novel'),

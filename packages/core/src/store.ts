@@ -186,8 +186,14 @@ export class GraphStore {
 
   // --------------------------------------------------------------- entity writes
 
-  saveBook(value: unknown) {
+  saveBook(value: unknown, options: { newFork?: boolean } = {}) {
     const book = parseOrThrow(Book, value, paths.book);
+    const existing = this.project.book;
+    if (existing.book_id && !options.newFork) {
+      if (book.book_id && book.book_id !== existing.book_id) throw new Error('Book identity can only change when creating a fork.');
+      book.book_id = existing.book_id;
+      if (existing.forked_from) book.forked_from = existing.forked_from;
+    }
     this.write(paths.book, toYaml(book));
     this.project.book = book;
     this.after('book');

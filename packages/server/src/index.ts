@@ -19,6 +19,7 @@ import { createSuite } from '@quillgon/agents';
 import { projectSnapshot, sceneDetail } from './snapshot.js';
 import { registerEncounterRoutes } from './encounters.js';
 import { registerEditionRoutes } from './edition.js';
+import { registerLibraryRoutes, withLibrary } from './library.js';
 import { registerCharacterProfileRoutes } from './character-profiles.js';
 import { coverAvailability, coverImage, CoverOptions, generateCover, listCovers } from './covers.js';
 import { Binary, HttpError, pick, type Handler } from './routes.js';
@@ -116,6 +117,14 @@ export class NovelServer {
     // Open the new book before closing the current one, so a book that fails to load
     // leaves the current one usable.
     const store = GraphStore.open(abs);
+    try {
+      if (!store.issues.some(issue => issue.file === paths.book && issue.severity === 'error')) {
+        withLibrary(bookHome(), library => library.register(store));
+      }
+    } catch (error) {
+      store.close();
+      throw error;
+    }
     const engine = new Engine(store, createSuite(store));
     this.watcher?.close();
     this.watcher = null;
@@ -129,6 +138,15 @@ export class NovelServer {
     rememberRecent(abs, store.book.title, store.book.kind);
     this.broadcast('reloaded', { opened: abs });
     return engine;
+  }
+
+  unloadBook() {
+    this.assertIdle('close the book');
+    this.watcher?.close();
+    this.watcher = null;
+    this.engine?.store.close();
+    this.engine = null;
+    this.broadcast('reloaded', { opened: null });
   }
 
   private watch(dir: string) {
@@ -333,6 +351,7 @@ export class NovelServer {
     const r = this.route.bind(this);
     registerEncounterRoutes(r);
     registerEditionRoutes(r);
+    registerLibraryRoutes(r, bookHome, expandHome);
     registerCharacterProfileRoutes(r);
 
     // --- app & projects
@@ -473,7 +492,8 @@ function expandHome(p: string) {
 
 function recent(): { dir: string; title: string; opened: string; kind?: string }[] {
   try {
-    return (JSON.parse(fs.readFileSync(recentFile(), 'utf8')) as { dir: string; title: string; opened: string; kind?: string }[]).filter((r) => fs.existsSync(path.join(r.dir, 'book.yaml')));
+    const entries = JSON.parse(fs.readFileSync(recentFile(), 'utf8')) as { dir: string; title: string; opened: string; kind?: string }[];
+    return withLibrary(bookHome(), library => library.visibleRecents(entries));
   } catch {
     return [];
   }

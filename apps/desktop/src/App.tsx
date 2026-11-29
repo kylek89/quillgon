@@ -3,6 +3,7 @@ import { AppProvider, useApp } from './lib/app';
 import { DialogsProvider } from './components/confirm';
 import { CommandPalette, Sidebar, StatusBar, Toasts, TopBar, useRail, useShortcuts } from './components/shell';
 import { Welcome } from './views/welcome';
+import { LibraryPage } from './views/library';
 import { Dashboard } from './views/dashboard';
 import { Build } from './views/build';
 import { Outline } from './views/outline';
@@ -63,6 +64,8 @@ function Shell() {
         return <ReaderReport />;
       case 'history':
         return <HistoryView id={route.id} />;
+      case 'library':
+        return <LibraryPage />;
       case 'settings':
         return <SettingsView tab={route.id} />;
       case 'covers':

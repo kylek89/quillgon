@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { GraphStore } from './store.js';
 import { DEFAULT_MODELS, CODEX_MODELS, DEFAULT_GUIDE, DEFAULT_LIFE, type BookKind, type GuideSettings, type LifeSettings } from './schemas/index.js';
@@ -94,6 +95,7 @@ export async function initProject(dir: string, opts: InitOptions) {
   const narratorName = opts.subject_name?.trim() || 'Me';
   const narrator = life ? (subject === 'self' && !opts.subject_name?.trim() ? 'me' : slugify(narratorName)) : null;
   store.saveBook({
+    book_id: randomUUID(),
     title: opts.title,
     kind,
     genre: opts.genre ?? (kind === 'memoir' ? 'memoir' : guide ? 'non-fiction' : life ? 'life story' : ''),

@@ -147,6 +147,7 @@ export function Sidebar({ rail, onToggle }: { rail: boolean; onToggle: () => voi
       </nav>
       <div className="sidebar-foot">
         <NavItem view="history" label="History" icon={History} current={route.view === 'history'} onClick={() => go('history')} />
+        <NavItem view="library" label="Library" icon={Library} current={route.view === 'library'} onClick={() => go('library')} />
         <NavItem view="settings" label="Settings" icon={Settings} current={route.view === 'settings'} onClick={() => go('settings')} />
         <button className="nav-item" onClick={onToggle} aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'} title={`${rail ? 'Expand' : 'Collapse'} sidebar (${mod}\\)`}>
           <PanelLeft />
@@ -181,6 +182,7 @@ const TITLES: Record<View, string> = {
   reader: 'Reader report',
   covers: 'Book covers',
   history: 'History',
+  library: 'Library',
   settings: 'Settings',
   sessions: 'Sessions',
   timeline: 'Timeline',
