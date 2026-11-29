@@ -298,6 +298,15 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+.tier-controls { padding: 0; border: 0; min-width: 0; }
+.model-picker { display: flex; align-items: center; gap: .35rem; }
+.model-picker .select { flex: 1; min-width: 0; }
+.tier-row { display: grid; grid-template-columns: minmax(4rem,.35fr) minmax(0,1fr) minmax(0,1.3fr); gap: var(--s-3); align-items: end; }
+.tier-row > strong { align-self: center; }
+.tier-row .select, .tier-row .input { min-width: 0; width: 100%; }
+@media (max-width: 700px) {
+  .tier-row { grid-template-columns: minmax(0,1fr); padding-block: var(--s-2); border-top: 1px solid var(--border); }
+}
 .settings-layout { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 36px; align-items: start; }
 .settings-layout > div { min-width: 0; }
 .settings-nav { position: sticky; top: 0; }

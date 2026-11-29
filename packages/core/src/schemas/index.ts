@@ -35,9 +35,30 @@ export type Lock = z.infer<typeof Lock>;
 // ---------------------------------------------------------------- book.yaml
 
 export const ModelTier = z.enum(['frontier', 'mid', 'small', 'reader']);
-export const TaskRoute = z.object({ primary: z.uuid(), fallback: z.uuid().optional() }).refine(r => r.primary !== r.fallback, 'Choose two different connections.');
+const routeModel = z.string().trim().min(1).max(250).optional();
+export const TaskRoute = z.object({ primary: z.uuid(), model: routeModel, fallback: z.uuid().optional(), fallback_model: routeModel }).refine(r => !r.fallback_model || !!r.fallback, 'Choose a fallback connection before its model.').refine(r => r.primary !== r.fallback, 'Choose two different connections.');
 export type TaskRoute = z.infer<typeof TaskRoute>;
 export type ModelTier = z.infer<typeof ModelTier>;
+/** Missing inherits the library default. Null explicitly uses the tier's built-in configuration. */
+export const TierRoutes = z.partialRecord(ModelTier, TaskRoute.nullable());
+export type TierRoutes = z.infer<typeof TierRoutes>;
+
+type Routing = { provider_routes?: Record<string, TaskRoute>; tier_routes?: TierRoutes };
+export function tierRoute(settings: Routing, tier: ModelTier) {
+  const choice = settings.tier_routes?.[tier];
+  return choice === undefined ? settings.provider_routes?.default : choice ?? undefined;
+}
+export function taskRouteFor(settings: Routing, task: string, tier: ModelTier) {
+  return settings.provider_routes?.[task] ?? tierRoute(settings, tier);
+}
+
+export function routedModel(profile: { provider: ModelConfig['provider']; model: string; price_in?: number | null; price_out?: number | null }, override?: string) {
+  // Rates belong to the model saved on a connection.
+  const knownRates = !override || override === profile.model;
+  return { provider: profile.provider, model: override || profile.model,
+    price_in: knownRates ? profile.price_in ?? undefined : undefined, price_out: knownRates ? profile.price_out ?? undefined : undefined };
+}
+
 
 const blankToUndefined = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
 
@@ -95,6 +116,15 @@ export const DEFAULT_MODELS: Record<ModelTier, ModelConfig> = {
 export const CODEX_MODELS: Record<ModelTier, ModelConfig> = Object.fromEntries(
   ModelTier.options.map((tier) => [tier, { provider: 'codex', model: '', effort: DEFAULT_MODELS[tier].effort, price_in: 0, price_out: 0 }]),
 ) as Record<ModelTier, ModelConfig>;
+
+export const TASK_AGENTS = {
+  direct: 'director', interview: 'interviewer', plotPoints: 'planner', structures: 'planner', cards: 'planner', encounters: 'planner',
+  write: 'writer', voice: 'voice', reviseLines: 'reviser', humanise: 'humaniser', extract: 'extractor', reviseCard: 'reviser',
+  reviseProse: 'reviser', read: 'reader', continuity: 'continuity', judge: 'judge', critique: 'critic', sampleTurns: 'critic',
+  diverge: 'muse', expand: 'muse', talk: 'muse', scribe: 'scribe', ghostPlan: 'ghostwriter', ghostTurn: 'ghostwriter',
+  ghostWrap: 'ghostwriter', ghostShape: 'ghostwriter', ghostDraft: 'ghostwriter', ghostRevise: 'ghostwriter', interviewee: 'interviewee',
+  researchPlan: 'researcher', researchSearch: 'researcher', researchComps: 'researcher', researchMaterial: 'researcher',
+} as const satisfies Record<keyof import('../agents/contracts.js').AgentSuite, AgentName>;
 
 export const DEFAULT_AGENT_TIERS: Record<AgentName, ModelTier> = {
   director: 'frontier',

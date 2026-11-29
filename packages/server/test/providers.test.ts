@@ -13,14 +13,18 @@ it('binds credentials to device connections, discovers models and follows one al
   const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'quillgon-provider-')), home = temp();
   const beforeHome = process.env.QUILLGON_BOOK_HOME, beforeOffline = process.env.QUILLGON_OFFLINE;
   process.env.QUILLGON_BOOK_HOME = home; delete process.env.QUILLGON_OFFLINE;
-  const device = new ProviderProfiles(home), store = GraphStore.open(copyFixture(), { noIndex: true }), library = new BookLibrary(home);
+  // Exercise HTTP routing with an isolated credential store. Installed Studio tests cover Windows DPAPI.
+  const device = new ProviderProfiles(home, 'local'), store = GraphStore.open(copyFixture(), { noIndex: true }), library = new BookLibrary(home);
   const keyA = 'sample-primary-credential', keyB = 'sample-fallback-credential';
-  const received: { url: string; auth?: string }[] = [];
+  const received: { url: string; auth?: string; model?: string }[] = [];
   const input = ReaderInput.parse({ scene: 's01', scene_number: 1, prose: 'A light came on.', log: [], mode: 'prose', fairness_question: null });
   const answer = await new OfflineSuite().read(input);
   let primaryStatus = 503;
-  const mock = http.createServer((req, res) => {
-    received.push({ url: req.url!, auth: req.headers.authorization });
+  const mock = http.createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const model = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()).model : undefined;
+    received.push({ url: req.url!, auth: req.headers.authorization, ...(model ? { model } : {}) });
     res.setHeader('content-type','application/json');
     if (req.method === 'GET' && req.url?.endsWith('/models')) res.end(JSON.stringify({ data: [{ id: 'local-test' }] }));
     else if (req.url?.startsWith('/primary')) { res.statusCode = primaryStatus; res.end('Provider unavailable'); }
@@ -36,13 +40,13 @@ it('binds credentials to device connections, discovers models and follows one al
     expect((await probeProfile(primary.id))[0]).toMatchObject({ outcome: 'Connected', models: ['local-test'] });
     expect(received.pop()).toEqual({ url: '/primary/models', auth: 'Bearer ' + keyA });
     const book = library.register(store);
-    store.updateBook({ provider_routes: { read: { primary: primary.id, fallback: fallback.id } } });
-    expect(estimate(store.project).lines.find(l => l.agent === 'reader')).toMatchObject({ model: 'local-test', unpriced: true });
+    store.updateBook({ provider_routes: { read: { primary: primary.id, model: 'primary-reader', fallback: fallback.id, fallback_model: 'backup-reader' } } });
+    expect(estimate(store.project).lines.find(l => l.agent === 'reader')).toMatchObject({ model: 'primary-reader', unpriced: true });
     const before = fs.readFileSync(path.join(store.dir, 'scenes/s01/prose.md'));
     const trace: unknown[] = [], suite = createSuite(store);
     const run = () => withRunTrace({ check() {}, start(ctx) { trace.push(ctx); return result => { trace.push(result); }; } }, () => suite.read(input));
     expect(await run()).toEqual(answer);
-    expect(received).toEqual([{ url: '/primary/chat/completions', auth: 'Bearer ' + keyA }, { url: '/fallback/chat/completions', auth: 'Bearer ' + keyB }]);
+    expect(received).toEqual([{ url: '/primary/chat/completions', auth: 'Bearer ' + keyA, model: 'primary-reader' }, { url: '/fallback/chat/completions', auth: 'Bearer ' + keyB, model: 'backup-reader' }]);
     expect(trace).toContainEqual(expect.objectContaining({ profile: fallback.id, task: 'read', fallback: true }));
     expect(JSON.stringify(trace)).not.toContain(keyA); expect(JSON.stringify(trace)).not.toContain(keyB);
     primaryStatus = 401; received.length = 0;

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { effectiveModels, traceCall, type AgentSuite, type Book, type GraphStore } from '@quillgon/core';
+import { DEFAULT_AGENT_TIERS, DEFAULT_MODELS, TASK_AGENTS, effectiveModels, taskRouteFor, traceCall, type SharedModels, type AgentSuite, type Book, type GraphStore } from '@quillgon/core';
 import { ModelAdapter } from './adapter/structured.js';
 import { AnthropicBackend } from './adapter/anthropic.js';
 import { OpenAICompatibleBackend } from './adapter/openai.js';
@@ -25,11 +25,19 @@ export interface CreateOptions {
   onUsage?: (u: UsageRecord) => void;
 }
 
+function taskSettings(settings: SharedModels, task: keyof AgentSuite) {
+  const agent = TASK_AGENTS[task];
+  const tier = settings.agents[agent] ?? DEFAULT_AGENT_TIERS[agent];
+  const route = taskRouteFor(settings, task, tier);
+  const provider = (settings.models[tier] ?? DEFAULT_MODELS[tier]).provider;
+  const legacyOffline = !settings.tier_routes && settings.models.frontier?.provider === 'offline';
+  return { route, offline: !route && (provider === 'offline' || legacyOffline) };
+}
+
 export function suiteMode(store: GraphStore): 'offline' | 'live' {
   if (process.env.QUILLGON_OFFLINE === '1') return 'offline';
   const settings = effectiveModels(store.book);
-  if (Object.keys(settings.provider_routes ?? {}).length) return 'live';
-  return settings.models.frontier?.provider === 'offline' ? 'offline' : 'live';
+  return routingTasks.every(task => taskSettings(settings, task).offline) ? 'offline' : 'live';
 }
 
 /**
@@ -61,9 +69,8 @@ export function createSuite(store: GraphStore, opts: CreateOptions = {}): AgentS
       if (typeof key !== 'string' || typeof member !== 'function' || !taskNames.has(key)) return member;
       return (...args: unknown[]) => {
         const settings = opts.useDeviceModels === false ? store.book : effectiveModels(store.book);
-        const route = settings.provider_routes?.[key] ?? settings.provider_routes?.default;
-        const offline = process.env.QUILLGON_OFFLINE === '1' || (!route && settings.models.frontier?.provider === 'offline');
-        if (!opts.replay && offline) return traceCall({ agent: key, provider: 'offline', model: 'offline', task: key, request: args[0] },
+        const { route, offline } = taskSettings(settings, key as keyof AgentSuite);
+        if (!opts.replay && (process.env.QUILLGON_OFFLINE === '1' || offline)) return traceCall({ agent: key, provider: 'offline', model: 'offline', task: key, request: args[0] },
           () => member.apply(suite, args));
         const call = () => Reflect.get(live, key).apply(live, args);
         return callBook.run({ ...store.book, ...settings }, () => route && !opts.replay ? onTaskRoute(key, route, call) : call());

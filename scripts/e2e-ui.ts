@@ -584,17 +584,19 @@ try {
   await retrieved.getByRole('button',{ name:'Use this context for chat' }).click();
   await retrieved.getByRole('button',{ name:'Clear chat context' }).waitFor();
   step('context inspector: opened the exact retrieved words and selected the saved context for a conversation');
-  let ideaCalls = 0;
+  const ideaModels: string[] = [];
+  const availableModels = ['fixture-editor', 'fixture-ideas', 'fixture-task'];
   const modelServer = http.createServer(async (req, res) => {
     res.setHeader('content-type', 'application/json');
     if (req.headers.authorization !== 'Bearer fixture-browser-key') { res.writeHead(401).end(); return; }
-    if (req.url === '/v1/models') { res.end(JSON.stringify({ data: [{ id: 'fixture-editor' }] })); return; }
+    if (req.url === '/v1/models') { res.end(JSON.stringify({ data: availableModels.map(id => ({ id })) })); return; }
     if (req.url !== '/v1/chat/completions') { res.writeHead(404).end(); return; }
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk);
-    if (JSON.parse(Buffer.concat(chunks).toString()).model !== 'fixture-editor') { res.writeHead(400).end(); return; }
-    ideaCalls++;
-    const candidates = [{ kind: 'what-if', text: 'A library card arrives from tomorrow.', probability: 0.1 }];
+    const { model } = JSON.parse(Buffer.concat(chunks).toString());
+    if (!availableModels.includes(model)) { res.writeHead(400).end(); return; }
+    ideaModels.push(model);
+    const candidates = [{ kind: 'what-if', text: 'A letter arrives from ' + model + '.', probability: 0.1 }];
     res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ candidates }) } }] }));
   });
   modelServer.listen(0, '127.0.0.1'); await once(modelServer, 'listening');
@@ -602,9 +604,9 @@ try {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Models and cost', exact: true }).click();
     const connections = page.getByRole('region', { name: 'Provider connections' });
-    await page.getByRole('button', { name: 'OpenAI API', exact: true }).click();
+    await page.getByLabel('Apply to all tiers').selectOption({ label: 'OpenAI API' });
     const savingTiers = page.waitForResponse(response => response.url().endsWith('/api/providers/models') && response.request().method() === 'PUT');
-    await page.getByRole('button', { name: 'Save models', exact: true }).click();
+    await page.getByRole('button', { name: 'Save model tiers', exact: true }).click();
     const tierResponse = await savingTiers;
     const savedTiers = await tierResponse.json();
     if (!tierResponse.ok() || savedTiers.models.frontier.provider !== 'openai') throw new Error('Could not save OpenAI base tiers: ' + JSON.stringify(savedTiers));
@@ -624,7 +626,7 @@ try {
     await connections.getByRole('button', { name: 'Save connection' }).click();
     await connections.getByText('Connection saved.', { exact: true }).waitFor();
     await connections.getByRole('button', { name: 'Test connection' }).click();
-    await connections.getByText('1 available model', { exact: true }).click();
+    await connections.getByText('3 available models', { exact: true }).click();
     await connections.getByText('fixture-editor', { exact: true }).waitFor();
     await connections.getByLabel('Task', { exact: true }).selectOption('write');
     await connections.getByLabel('Primary connection').selectOption({ label: 'Lenovo PXG' });
@@ -638,40 +640,48 @@ try {
     await connections.getByRole('button', { name: 'Save task route' }).click();
     await connections.getByText('Task route saved for all books.', { exact: true }).waitFor();
     const tiers = page.getByRole('region', { name: 'Model tiers for all books' });
-    const table = tiers.getByRole('table', { name: 'Default provider and model by tier' });
-    for (const tier of ['frontier', 'mid', 'small', 'reader']) {
-      const row = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: new RegExp('^' + tier + '$', 'i') }) });
-      await row.getByRole('cell', { name: 'Open Router', exact: true }).waitFor();
-      await row.getByRole('cell', { name: 'fixture-router', exact: true }).waitFor();
-    }
-    await tiers.getByText('Task-specific connections (1)').click();
-    await tiers.getByText('write · Lenovo PXG · fixture-editor', { exact: true }).waitFor();
-    const baseTierSettings = page.getByRole('main').getByText('Edit base tier settings', { exact: true });
-    await baseTierSettings.waitFor();
-    if (await page.getByRole('button', { name: 'OpenAI API', exact: true }).isVisible())
-      throw new Error('Overridden base tiers should be inside the collapsed base settings');
-    await baseTierSettings.click();
-    if (await page.getByLabel('Provider', { exact: true }).first().inputValue() !== 'openai')
-      throw new Error('Routed display overwrote the saved base tiers');
-    await baseTierSettings.click();
-    await connections.getByLabel('Primary connection').selectOption({ label: 'Lenovo PXG' });
-    await connections.getByRole('button', { name: 'Save task route' }).click();
-    await table.getByRole('row', { name: /frontier Lenovo PXG · Custom fixture-editor/i }).waitFor();
-    step('model tiers: showed the routed provider, task exception and local model while preserving the OpenAI base tiers');
+    await tiers.getByLabel('Apply to all tiers').selectOption({ label: 'Use library default · Open Router' });
+    const frontier = tiers.getByRole('group', { name: 'frontier tier', exact: true });
+    const mid = tiers.getByRole('group', { name: 'mid tier', exact: true });
+    await frontier.getByLabel('Provider', { exact: true }).selectOption({ label: 'Lenovo PXG' });
+    await frontier.getByRole('combobox', { name: 'frontier model', exact: true }).selectOption('fixture-ideas');
+    await frontier.getByRole('button', { name: 'Favorite fixture-ideas' }).click();
+    await until(async () => (await frontier.getByRole('button', { name: 'Favorite fixture-ideas' }).getAttribute('aria-pressed')) === 'true', 'favorite saved for the connection');
+    await mid.getByRole('combobox', { name: 'mid model', exact: true }).selectOption(':custom');
+    await mid.getByRole('textbox', { name: 'mid model ID' }).fill('another/router-model');
+    await tiers.getByRole('button', { name: 'Save model tiers' }).click();
+    await tiers.getByText('Model tiers saved for all books.').waitFor();
+    await page.reload();
+    await until(async () => (await frontier.getByRole('combobox', { name: 'frontier model', exact: true }).inputValue()) === 'fixture-ideas', 'persisted local model for the frontier tier');
+    if (await mid.getByRole('textbox', { name: 'mid model ID' }).inputValue() !== 'another/router-model') throw new Error('Custom routed model was lost');
     await page.getByRole('button', { name: 'Library', exact: true }).click();
     await newBook.click();
-    await setup.getByText('Lenovo PXG · fixture-editor', { exact: true }).waitFor();
+    await setup.getByText('Shared models by tier', { exact: true }).waitFor();
     await setup.getByLabel('Title', { exact: true }).fill('Shared model test');
     await setup.getByRole('button', { name: 'Create book' }).click();
     await page.waitForURL('**/#/build');
     const shared = (await api('/providers')).assigned;
-    if (!shared.default || shared.write?.primary !== shared.default.primary || (await api('/project')).book.provider_routes)
+    if (!shared.default || !shared.write || shared.write.primary === shared.default.primary || (await api('/project')).book.provider_routes)
       throw new Error('New books should use shared routes without copying them into the manuscript');
     delete process.env.QUILLGON_OFFLINE;
     await page.getByPlaceholder(/harbourmaster drowns/).fill('A letter arrives from tomorrow.');
     await page.getByRole('button', { name: 'Show me ideas', exact: true }).click();
-    await page.locator('article.idea').filter({ hasText: 'A library card arrives from tomorrow.' }).first().waitFor();
-    if (ideaCalls !== 4) throw new Error('Ideas did not use the saved connection for all four personas');
+    await page.locator('article.idea').filter({ hasText: 'A letter arrives from fixture-ideas.' }).first().waitFor();
+    if (ideaModels.length !== 4 || ideaModels.some(m => m !== 'fixture-ideas')) throw new Error('Ideas used the wrong tier model');
+    await page.goto(base + '/#/settings/models');
+    await connections.getByLabel('Task', { exact: true }).selectOption('diverge');
+    await connections.getByLabel('Primary connection').selectOption({ label: 'Lenovo PXG' });
+    const taskModel = connections.getByRole('combobox', { name: 'Primary model', exact: true });
+    const favorites = await taskModel.locator('optgroup[label="Favorites"] option').allTextContents();
+    if (!favorites.includes('fixture-ideas')) throw new Error('Favorite missing in another book');
+    await taskModel.selectOption('fixture-task');
+    await connections.getByRole('button', { name: 'Save task route' }).click();
+    await connections.getByText('Task route saved for all books.').waitFor();
+    await page.goto(base + '/#/build/idea');
+    await page.getByRole('button', { name: 'More ideas', exact: true }).click();
+    await page.locator('article.idea').filter({ hasText: 'A letter arrives from fixture-task.' }).first().waitFor();
+    if (ideaModels.slice(4).join(',') !== Array(4).fill('fixture-task').join(',')) throw new Error('The task model did not take priority over its tier');
+    step('hybrid models: saved a mixed provider setup, ran Ideas on the tier model, then ran it on a task-specific model');
     process.env.QUILLGON_OFFLINE = '1';
     await page.getByRole('button', { name: 'Library', exact: true }).click();
     const books = page.getByRole('region', { name: 'Library', exact: true });

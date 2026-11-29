@@ -1,4 +1,4 @@
-import { DEFAULT_AGENT_TIERS, DEFAULT_MODELS, type AgentName, type ModelTier } from '../schemas/index.js';
+import { DEFAULT_AGENT_TIERS, DEFAULT_MODELS, routedModel, taskRouteFor, type AgentName, type ModelTier } from '../schemas/index.js';
 import type { Project } from '../project.js';
 import { sceneOrder } from '../project.js';
 import type { GraphStore } from '../store.js';
@@ -34,15 +34,16 @@ export function estimate(p: Project): Estimate {
   const settings = effectiveModels(p.book);
   const tierOf = (a: AgentName): ModelTier => settings.agents[a] ?? DEFAULT_AGENT_TIERS[a];
   const cfg = (a: AgentName) => ({ ...DEFAULT_MODELS[tierOf(a)], ...(settings.models[tierOf(a)] ?? {}) });
-  const routes = process.env.QUILLGON_OFFLINE === '1' ? {} : settings.provider_routes ?? {};
+  const live = process.env.QUILLGON_OFFLINE !== '1';
   let profiles: PublicProfile[] = [];
-  if (Object.keys(routes).length) {
+  if (live && (Object.keys(settings.provider_routes ?? {}).length || Object.values(settings.tier_routes ?? {}).some(Boolean))) {
     const device = new ProviderProfiles();
     try { profiles = device.list(); } finally { device.close(); }
   }
   const line = (stage: string, agent: AgentName, task: string, calls: number, inTok: number, outTok: number): EstimateLine => {
-    const route = routes[task] ?? routes.default, profile = route && profiles.find(entry => entry.id === route.primary);
-    const c = profile ?? cfg(agent);
+    const route = live ? taskRouteFor(settings, task, tierOf(agent)) : undefined;
+    const profile = route && profiles.find(entry => entry.id === route.primary);
+    const c = profile ? routedModel(profile, route?.model) : cfg(agent);
     const unpriced = !!route && (!profile || (c.provider !== 'codex' && (c.price_in == null || c.price_out == null)));
     if (route && !profile) return { stage, agent, model: 'Connection unavailable', calls, input_tokens: calls * inTok, output_tokens: calls * outTok, cost_usd: 0, unpriced };
     const cost = c.provider === 'codex' ? 0 : (calls * (inTok * (c.price_in ?? 0) + outTok * (c.price_out ?? 0))) / 1e6;

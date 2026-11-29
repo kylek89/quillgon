@@ -7,7 +7,6 @@ import { loadPref, money, savePref } from '../lib/util';
 import { Badge, Button, Field, Segmented } from '../components/ui';
 import { StyleSettings } from './style-settings';
 import { VoiceSettings } from './voice-settings';
-import { DEFAULT_MODELS, CODEX_MODELS } from '@quillgon/core/schemas';
 import { ProviderSettings } from './provider-settings';
 
 const TABS = [
@@ -42,7 +41,7 @@ export function SettingsView({ tab }: { tab?: string }) {
           </nav>
           <div className={current === 'models' ? 'stack lg' : undefined}>
             {current === 'book' && <BookSettings />}
-            {current === 'models' && <><ProviderSettings key={p.dir} /><ModelSettings key={p.dir + p.modelSettings.basis} /></>}
+            {current === 'models' && <><ProviderSettings key={p.dir} /><ModelCosts /></>}
             {current === 'style' && <StyleSettings />}
             {current === 'voice' && <VoiceSettings />}
             {current === 'prompts' && <PromptSettings />}
@@ -159,107 +158,9 @@ function BookSettings() {
   );
 }
 
-const TIERS = ['frontier', 'mid', 'small', 'reader'] as const;
-const AGENTS = ['director','interviewer', 'planner', 'writer', 'reviser', 'extractor', 'voice', 'humaniser', 'reader', 'continuity'] as const;
-const AGENT_DEFAULT: Record<string, string> = { director: 'frontier',interviewer: 'frontier', planner: 'frontier', writer: 'frontier', reviser: 'frontier', extractor: 'mid', voice: 'mid', humaniser: 'mid', reader: 'reader', continuity: 'small' };
-
-function ModelSettings() {
+function ModelCosts() {
   const { project: p } = useApp();
-  const save = useSaver();
-  const defaults = p!.modelSettings;
-  const [edited, setB] = useState<typeof defaults | null>(null);
-  const b = edited ?? defaults;
-  const tier = (t: (typeof TIERS)[number]) => ({ ...DEFAULT_MODELS[t], ...(b.models[t] ?? {}) });
-  const setTier = (t: (typeof TIERS)[number], patch: object) => setB({ ...b, models: { ...b.models, [t]: { ...tier(t), ...patch } } });
-  const offline = tier('frontier').provider === 'offline';
   return (
-    <div className="stack lg">
-      <details className="card stack" open={!b.provider_routes?.default}>
-        <summary>{defaults.provider_routes?.default ? 'Edit base tier settings' : 'Model tiers for all books'}</summary>
-        <div className="row">
-          <Segmented
-            value={offline ? 'offline' : TIERS.every((t) => tier(t).provider === 'codex') ? 'codex' : TIERS.every((t) => tier(t).provider === 'openai') ? 'live' : 'custom'}
-            options={[
-              { value: 'live', label: 'OpenAI API' },
-              { value: 'codex', label: 'Codex subscription' },
-              { value: 'offline', label: 'Offline' },
-            ]}
-            onChange={(v) => {
-              const models = Object.fromEntries(TIERS.map((t) => [t, v === 'offline' ? { provider: 'offline', model: 'offline', price_in: 0, price_out: 0 } : v === 'codex' ? CODEX_MODELS[t] : DEFAULT_MODELS[t]]));
-              setB({ ...b, models });
-            }}
-          />
-        </div>
-        <p className="muted">Tasks use these tiers when no connection is assigned to the task or to the shared default. For direct OpenAI access, set OPENAI_API_KEY before launching Quillgon. For Codex subscription, sign in with <code>codex login</code>.</p>
-        {offline && <div className="banner warning" style={{ marginBottom: 0 }}><Cpu /><div className="banner-body"><span className="banner-title">Offline models</span><span>Placeholder output for trying the app. No API calls, no cost.</span></div></div>}
-        {!offline &&
-          TIERS.map((t) => {
-            const m = tier(t);
-            return (
-              <div key={t} className="grid-3" style={{ gridTemplateColumns: '100px 1.4fr 1fr 1fr 1fr', alignItems: 'end' }}>
-                <div style={{ paddingBottom: 8 }}>
-                  <Badge kind="outline">{t}</Badge>
-                </div>
-                <Field label="Model">
-                  <input className="input mono" value={m.model} placeholder={m.provider === 'codex' ? 'Account default' : 'Model ID'} onChange={(e) => setTier(t, { model: e.target.value })} />
-                </Field>
-                <Field label="Provider">
-                  <select className="select" value={m.provider} onChange={(e) => setTier(t, e.target.value === 'codex' ? CODEX_MODELS[t] : e.target.value === 'openai' ? DEFAULT_MODELS[t] : { provider: e.target.value, model: e.target.value === 'anthropic' ? 'claude-sonnet-5-5' : '', effort: undefined, base_url: undefined, api_key_env: undefined, price_in: 0, price_out: 0 })}>
-                    <option value="openai">OpenAI Responses API</option>
-                    <option value="codex">Codex subscription</option>
-                    <option value="anthropic">Anthropic</option>
-                    <option value="openai-compatible">Custom</option>
-                  </select>
-                </Field>
-                <Field label="Effort">
-                  <select className="select" value={m.effort ?? 'medium'} onChange={(e) => setTier(t, { effort: e.target.value })}>
-                    {['low', 'medium', 'high', 'xhigh', 'max'].map((x) => (
-                      <option key={x}>{x}</option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="$ / M tokens in · out">
-                  <div className="row">
-                    <input className="input num" type="number" step={0.1} disabled={m.provider === 'codex'} value={m.provider === 'codex' ? 0 : m.price_in ?? 0} onChange={(e) => setTier(t, { price_in: Number(e.target.value) })} />
-                    <input className="input num" type="number" step={0.1} disabled={m.provider === 'codex'} value={m.provider === 'codex' ? 0 : m.price_out ?? 0} onChange={(e) => setTier(t, { price_out: Number(e.target.value) })} />
-                  </div>
-                </Field>
-                {(m.provider === 'openai-compatible' || m.provider === 'openai' || m.provider === 'anthropic') && (
-                  <>
-                    <div />
-                    <Field label="Base URL">
-                      <input className="input mono" value={m.base_url ?? ''} onChange={(e) => setTier(t, { base_url: e.target.value })} placeholder="https://api.example.com/v1" />
-                    </Field>
-                    <Field label="Key variable">
-                      <input className="input mono" value={m.api_key_env ?? ''} onChange={(e) => setTier(t, { api_key_env: e.target.value })} placeholder={m.provider === 'anthropic' ? 'ANTHROPIC_API_KEY' : 'OPENAI_API_KEY'} />
-                    </Field>
-                  </>
-                )}
-              </div>
-            );
-          })}
-        {!offline && (
-          <>
-            <div className="section-title">Which tier each agent uses</div>
-            <div className="grid-3">
-              {AGENTS.map((a) => (
-                <Field key={a} label={a}>
-                  <select className="select" value={b.agents[a] ?? AGENT_DEFAULT[a]} onChange={(e) => setB({ ...b, agents: { ...b.agents, [a]: e.target.value as never } })}>
-                    {TIERS.map((t) => (
-                      <option key={t}>{t}</option>
-                    ))}
-                  </select>
-                </Field>
-              ))}
-            </div>
-          </>
-        )}
-        <div>
-          <Button variant="primary" icon={<Check />} onClick={() => save(() => put('/providers/models', { basis: b.basis, models: b.models, agents: b.agents }), 'Model tiers saved for all books.')}>
-            Save models
-          </Button>
-        </div>
-      </details>
       <div className="card">
         <div className="card-head">
           <h3>Cost</h3>
@@ -294,7 +195,6 @@ function ModelSettings() {
           </tbody>
         </table>
       </div>
-    </div>
   );
 }
 

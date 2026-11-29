@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ConnectionKind, PublicProfile, TaskRoute } from '@quillgon/core';
-import { ModelTier } from '@quillgon/core/schemas';
+import { DEFAULT_AGENT_TIERS, DEFAULT_MODELS, TASK_AGENTS, tierRoute } from '@quillgon/core/schemas';
+import { ConnectionModel, ModelTiers, type ModelCatalogs } from './model-tiers';
 import { Button, Field } from '../components/ui';
 import { get, post, put } from '../lib/api';
 import { useApp } from '../lib/app';
 import { useUnsavedChanges } from '../lib/unsaved';
 
 interface Settings {
-  profiles: PublicProfile[];
+  profiles: PublicProfile[]; catalogs: ModelCatalogs;
   shared: boolean; basis: string; tasks: string[]; assigned: Record<string, TaskRoute>;
 }
 type Probe = { at: string; outcome: string; models: string[]; endpoint: string | null; model: string | null };
@@ -59,57 +60,58 @@ function Connection({ profile, done, cancel }: { profile?: PublicProfile; done: 
 }
 
 function Routes({ settings, reload }: { settings: Settings; reload: () => void }) {
-  const [task, setTask] = useState('default'), saved = settings.assigned[task];
-  const [primary, setPrimary] = useState(saved?.primary ?? ''), [fallback, setFallback] = useState(saved?.fallback ?? '');
+  const { project } = useApp();
+  const [task, setTask] = useState('default'), saved = settings.assigned[task] ?? null;
+  const [edit, setEdit] = useState<TaskRoute | null | undefined>();
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false);
-  const dirty = primary !== (saved?.primary ?? '') || fallback !== (saved?.fallback ?? '');
+  const current = edit === undefined ? saved : edit;
+  const dirty = (['primary','model','fallback','fallback_model'] as const).some(key => current?.[key] !== saved?.[key]);
   useUnsavedChanges(dirty, 'task routing');
-  function choose(key: string) { setTask(key); setPrimary(settings.assigned[key]?.primary ?? ''); setFallback(settings.assigned[key]?.fallback ?? ''); setNotice(''); }
+  const find = (id?: string) => settings.profiles.find(p => p.id === id);
+  const primary = find(current?.primary), fallback = find(current?.fallback);
   const options = settings.profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>);
+  const missing = (id?: string) => id && !find(id) ? <option value={id}>Unavailable on this device · {id.slice(0, 8)}</option> : null;
+  const config = project!.modelSettings;
+  const agent = TASK_AGENTS[task as keyof typeof TASK_AGENTS];
+  const tier = agent && (config.agents[agent] ?? DEFAULT_AGENT_TIERS[agent]);
+  const inherited = tier && tierRoute(config, tier);
+  const connection = inherited && find(inherited.primary);
+  const inheritedModel = inherited ? inherited.model || connection?.model || (connection ? 'Account default' : 'Unavailable connection') : tier && (config.models[tier] ?? DEFAULT_MODELS[tier]).model;
+  const taskRoutes = Object.entries(settings.assigned).filter(([key]) => key !== 'default');
+  function describe(id: string, model?: string) {
+    const profile = find(id);
+    return [profile?.name ?? 'Unavailable connection', model || profile?.model || 'Account default'].join(' · ');
+  }
+  const [reset, setReset] = useState(0);
+  function choose(key: string) { setReset(n => n + 1); setTask(key); setEdit(undefined); setNotice(''); setError(''); }
   async function save() {
     setBusy(true); setError('');
-    try { await put('/providers/routes', { task, basis: settings.basis, value: primary ? { primary, ...(fallback ? { fallback } : {}) } : null }); setNotice('Task route saved for all books.'); reload(); }
+    try { await put('/providers/routes', { task, basis: settings.basis, value: current }); setNotice('Task route saved for all books.'); reload(); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
-  const missing = (id: string) => id && !settings.profiles.some(p => p.id === id) ? <option value={id}>Unavailable on this device · {id.slice(0, 8)}</option> : null;
   return <fieldset className="stack" disabled={busy}><legend>Task routing for all books</legend>
+    {!!taskRoutes.length && <details><summary>Assigned tasks ({taskRoutes.length})</summary><ul>
+      {taskRoutes.map(([key, route]) => <li key={key}><strong>{key}</strong>{' · ' + describe(route.primary, route.model)}
+        {route.fallback && ' · Fallback ' + describe(route.fallback, route.fallback_model)}</li>)}
+    </ul></details>}
     <Field label="Task"><select className="select" disabled={dirty} value={task} onChange={e => choose(e.target.value)}>
       {settings.tasks.map(t => <option key={t} value={t}>{t === 'default' ? 'Default for all books' : t}</option>)}</select></Field>
-    <Field label="Primary connection"><select className="select" value={primary} onChange={e => { setPrimary(e.target.value); if (!e.target.value || e.target.value === fallback) setFallback(''); }}>
-      <option value="">Inherit model settings</option>{missing(primary)}{options}</select></Field>
-    <Field label="Fallback connection" hint="A temporary provider failure can send the same request once to the selected fallback."><select className="select" disabled={!primary} value={fallback} onChange={e => setFallback(e.target.value)}>
-      <option value="">No fallback</option>{missing(fallback)}{settings.profiles.filter(p => p.id !== primary).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+    <Field label="Primary connection"><select className="select" value={current?.primary ?? ''} onChange={e => {
+      const id = e.target.value;
+      setEdit(id ? { primary: id, ...(current?.fallback && id !== current.fallback ? { fallback: current.fallback, fallback_model: current.fallback_model } : {}) } : null);
+    }}>
+      <option value="">{tier ? 'Inherit from ' + tier + ' tier' : 'Use model tiers'}</option>{missing(current?.primary)}{options}</select></Field>
+    {!current && tier && <p className="muted">{tier} · {connection && connection.name + ' · '}{inheritedModel || 'Account default'}</p>}
+    {primary && current && <Field label="Primary model"><ConnectionModel key={primary.id + task + reset} label="Primary model" profile={primary} catalog={settings.catalogs[primary.id]} reload={reload}
+      value={current.model} onChange={model => setEdit({ ...current, model: model || undefined })} /></Field>}
+    <Field label="Fallback connection" hint="A temporary provider failure can send the same request once to the selected fallback."><select className="select" disabled={!current} value={current?.fallback ?? ''}
+      onChange={e => current && setEdit({ ...current, fallback: e.target.value || undefined, fallback_model: undefined })}>
+      <option value="">No fallback</option>{missing(current?.fallback)}{settings.profiles.filter(p => p.id !== current?.primary).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+    {fallback && current && <Field label="Fallback model"><ConnectionModel key={fallback.id + task + reset} label="Fallback model" profile={fallback} catalog={settings.catalogs[fallback.id]} reload={reload}
+      value={current.fallback_model} onChange={model => setEdit({ ...current, fallback_model: model || undefined })} /></Field>}
     <div className="btn-row"><Button disabled={settings.shared && !dirty} onClick={save}>Save task route</Button>{dirty && <Button onClick={() => choose(task)}>Discard routing edits</Button>}</div>
     {error && <p role="alert">{error}</p>}<span role="status">{notice}</span>
   </fieldset>;
-}
-
-function RoutedModelTiers({ settings, offline }: { settings: Settings; offline: boolean }) {
-  const { assigned, profiles } = settings;
-  const profileFor = (id: string) => profiles.find(p => p.id === id);
-  const primary = profileFor(assigned.default.primary);
-  const provider = primary ? kindLabels[providerChoice(primary)] : '';
-  const overrides = Object.entries(assigned).filter(([task]) => task !== 'default');
-  return <section className="card stack" aria-labelledby="routed-tiers-title">
-    <h3 id="routed-tiers-title">Model tiers for all books</h3>
-    <p className="muted">These tiers use the default connection selected in Task routing.</p>
-    {offline && <p role="status">Studio is running offline. The connections below apply when live models are enabled.</p>}
-    <table className="table" aria-label="Default provider and model by tier">
-      <thead><tr><th scope="col">Tier</th><th scope="col">Provider</th><th scope="col">Model</th></tr></thead>
-      <tbody>{ModelTier.options.map(tier => <tr key={tier}>
-        <th scope="row">{tier}</th>
-        <td>{primary?.name ?? 'Unavailable connection'}{primary && primary.name !== provider && <span className="muted"> · {provider}</span>}</td>
-        <td className="mono">{primary ? primary.model || 'Account default' : 'Unavailable'}</td>
-      </tr>)}</tbody>
-    </table>
-    {assigned.default.fallback && <p>Fallback connection · {profileFor(assigned.default.fallback)?.name ?? 'Unavailable connection'}</p>}
-    {overrides.length > 0 && <details><summary>Task-specific connections ({overrides.length})</summary>
-      <ul>{overrides.map(([task, route]) => {
-        const connection = profileFor(route.primary);
-        return <li key={task}><strong>{task}</strong> · {connection?.name ?? 'Unavailable connection'}{connection && ' · ' + (connection.model || 'Account default')}</li>;
-      })}</ul>
-    </details>}
-  </section>;
 }
 
 export function ProviderSettings() {
@@ -135,11 +137,11 @@ export function ProviderSettings() {
   const selectedProfile = settings?.profiles.find(p => p.id === selected);
   async function probe() {
     setBusy(true); setError('');
-    try { setProbes(await post<Probe[]>('/providers/' + selected + '/probes')); }
+    try { setProbes(await post<Probe[]>('/providers/' + selected + '/probes')); reload(); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <><section className="card stack lg" aria-label="Provider connections"><h3>Provider connections</h3>
-    <p>Save a connection once and use it across your library. The default applies to every writing task unless you choose a connection for that task.</p>
+    <p>Save a connection once and use it across your library. Tasks use their tier’s provider and model unless you assign the task its own connection.</p>
     {error && <p role="alert">{error}</p>}{settings && <>
       {settings.shared && settings.assigned.default && <p><strong>Default for all books</strong>{' · '}
         {settings.profiles.find(p => p.id === settings.assigned.default.primary)?.name ?? 'Unavailable connection'}</p>}
@@ -155,6 +157,6 @@ export function ProviderSettings() {
       <Routes settings={settings} reload={reload} /><span role="status">{notice}</span>
     </>}
   </section>
-    {settings?.assigned.default && <RoutedModelTiers settings={settings} offline={project?.mode === 'offline'} />}
+    {settings && <ModelTiers profiles={settings.profiles} catalogs={settings.catalogs} reload={reload} />}
   </>;
 }

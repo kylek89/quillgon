@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { z } from 'zod';
-import { Book, deviceProfiles, hashValue, SharedModels, TaskRoute, type GraphStore, type PublicProfile } from '@quillgon/core';
+import { Book, DEFAULT_MODELS, ModelTier, TierRoutes, deviceProfiles, hashValue, SharedModels, TaskRoute, tierRoute, type GraphStore, type PublicProfile } from '@quillgon/core';
 import { codexEnv, routingTasks } from '@quillgon/agents';
 import { HttpError, type RegisterRoute } from './routes.js';
 
@@ -14,13 +14,17 @@ function newBookModels(store?: GraphStore) {
     shared: device.sharedModels(),
   }));
   if (shared) {
-    const id = shared.provider_routes?.default?.primary;
-    const profile = profiles.find(p => p.id === id);
-    const tier = shared.models.frontier;
-    const providerNames = { openai: 'OpenAI', codex: 'Codex subscription', 'openai-compatible': 'OpenAI-compatible', anthropic: 'Anthropic', offline: 'Offline' };
-    const name = id ? profile?.name ?? 'Unavailable connection' : providerNames[tier?.provider ?? 'openai'];
-    const model = id ? profile?.model : tier?.provider === 'offline' ? '' : tier?.model;
-    return { profiles: [], suggested: 'shared', sharedLabel: [name, model].filter(Boolean).join(' · ') };
+    const providerNames = { openai: 'OpenAI', codex: 'Codex subscription', 'openai-compatible': 'Custom', anthropic: 'Anthropic', offline: 'Offline' };
+    const names = ModelTier.options.map(tier => {
+      const route = tierRoute(shared, tier);
+      if (route) {
+        const profile = profiles.find(p => p.id === route.primary);
+        return profile ? [profile.name, route.model || profile.model].filter(Boolean).join(' · ') : 'Unavailable connection';
+      }
+      const config = shared.models[tier] ?? DEFAULT_MODELS[tier];
+      return [providerNames[config.provider], config.provider === 'offline' ? '' : config.model].filter(Boolean).join(' · ');
+    });
+    return { profiles: [], suggested: 'shared', sharedLabel: new Set(names).size === 1 ? names[0] : 'Shared models by tier' };
   }
   const current = store?.book.provider_routes?.default?.primary;
   const preferred = profiles.find(p => p.id === current) ?? (profiles.length === 1 ? profiles[0] : undefined);
@@ -83,13 +87,34 @@ export async function probeProfile(id: string) {
 }
 export function registerProviderRoutes(route: RegisterRoute) {
   route('GET', '/api/providers/new-book', ({ server }) => newBookModels(server.engine?.store), true);
-  route('GET', '/api/providers', ({ engine }) => deviceProfiles(profiles => ({ profiles: profiles.list(), ...routes(engine.store) })));
+  route('GET', '/api/providers', ({ engine }) => deviceProfiles(device => {
+    const profiles = device.list();
+    const catalogs = Object.fromEntries(profiles.map(p => [p.id, {
+      models: device.probes(p.id).find(check => check.endpoint === p.endpoint && check.outcome === 'Connected')?.models ?? [],
+      favorites: device.favoriteModels(p.id),
+    }]));
+    return { profiles, catalogs, ...routes(engine.store) };
+  }));
   route('POST', '/api/providers', ({ body }) => deviceProfiles(profiles => profiles.save(body)));
+  route('PUT', '/api/providers/:id/favorites', ({ params, body }) => {
+    const { model, favorite } = z.object({ model: z.string().trim().min(1).max(250), favorite: z.boolean() }).parse(body);
+    deviceProfiles(device => device.setFavorite(params.id, model, favorite));
+    return { model, favorite };
+  });
   route('GET', '/api/providers/:id/probes', ({ params }) => deviceProfiles(profiles => profiles.probes(params.id)));
   route('POST', '/api/providers/:id/probes', ({ params }) => probeProfile(params.id));
   route('PUT', '/api/providers/models', ({ engine, body }) => {
-    const edit = SharedModels.pick({ models: true, agents: true }).extend({ basis: z.string() }).parse(body);
-    saveModels({ ...modelConfiguration(engine.store), models: edit.models, agents: edit.agents }, edit.basis);
+    const edit = SharedModels.pick({ models: true, agents: true }).extend({ basis: z.string(), tier_routes: TierRoutes.optional() }).parse(body);
+    const prior = modelConfiguration(engine.store);
+    if (edit.tier_routes) {
+      const ids = new Set(deviceProfiles(device => device.list().map(p => p.id)));
+      for (const tier of ModelTier.options) {
+        const route = edit.tier_routes[tier];
+        if (route && hashValue(route) !== hashValue(prior.tier_routes?.[tier] ?? null) && (!ids.has(route.primary) || (route.fallback && !ids.has(route.fallback))))
+          throw new HttpError(422, 'Choose a connection available on this device.');
+      }
+    }
+    saveModels({ ...prior, models: edit.models, agents: edit.agents, tier_routes: edit.tier_routes ?? prior.tier_routes }, edit.basis);
     return modelConfiguration(engine.store);
   });
   route('PUT', '/api/providers/routes', ({ engine, body }) => {

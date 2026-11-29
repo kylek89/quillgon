@@ -1,5 +1,5 @@
 import { z, type ZodType } from 'zod';
-import { DEFAULT_MODELS, traceCall, type Book, type ModelConfig, type ModelTier } from '@quillgon/core';
+import { DEFAULT_MODELS, routedModel, traceCall, type Book, type ModelConfig, type ModelTier } from '@quillgon/core';
 import type { Backend, Message, RawRequest, RawResponse, UsageRecord, WebSource } from './types.js';
 import { BackendError, RefusalError, SchemaFailure } from './types.js';
 import { stripInventedNulls } from './schema.js';
@@ -164,7 +164,7 @@ export class ModelAdapter {
     if (!selection) return this.completeOn(opts, this.configFor(opts.tier));
     const use = (id: string, fallback: boolean) => {
       const profile = localConnection(id);
-      return this.completeOn(opts, { provider: profile.provider, model: profile.model, base_url: profile.endpoint || undefined, price_in: profile.price_in, price_out: profile.price_out },
+      return this.completeOn(opts, { ...routedModel(profile, fallback ? selection.route.fallback_model : selection.route.model), base_url: profile.endpoint || undefined },
         { id, key: profile.key, task: selection.task, fallback });
     };
     try { return await use(selection.route.primary, false); }

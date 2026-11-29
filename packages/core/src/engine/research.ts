@@ -2,7 +2,7 @@ import type { AgentSuite, ResearchContext, WebFact } from '../agents/contracts.j
 import type { GraphStore } from '../store.js';
 import { DEFAULT_MODELS, isLifeBook, type CompTitle, type Evidence, type ModelConfig, type ResearchGap, type ResearchRun, type ResearchSource } from '../schemas/index.js';
 import { deviceProfiles, effectiveModels } from '../provider-profiles.js';
-import { DEFAULT_AGENT_TIERS } from '../schemas/index.js';
+import { DEFAULT_AGENT_TIERS, routedModel, taskRouteFor } from '../schemas/index.js';
 import { catalogueDetails, checkQuote, mergeFindings, normaliseText, quoteInText, researchId, researchPlan, searchCatalogue, type CatalogueBook, type Fetch, type Findings, type Lookup } from '../research.js';
 import { timestamp } from '../util.js';
 import { preserveSource, sourceFile } from '../citations.js';
@@ -56,12 +56,12 @@ export class Research {
 
   private researchModel(task: 'researchSearch' | 'researchComps'): ModelConfig | null {
     const settings = effectiveModels(this.p.book);
-    const route = settings.provider_routes?.[task] ?? settings.provider_routes?.default;
+    const tier = settings.agents.researcher ?? DEFAULT_AGENT_TIERS.researcher;
+    const route = taskRouteFor(settings, task, tier);
     if (route) {
       const profile = deviceProfiles(device => device.list().find(p => p.id === route.primary));
-      return profile ? { provider: profile.provider, model: profile.model, price_in: profile.price_in ?? undefined, price_out: profile.price_out ?? undefined } : null;
+      return profile ? routedModel(profile, route.model) : null;
     }
-    const tier = settings.agents.researcher ?? DEFAULT_AGENT_TIERS.researcher;
     return { ...DEFAULT_MODELS[tier], ...settings.models[tier] };
   }
 

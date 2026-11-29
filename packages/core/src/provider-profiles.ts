@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { z } from 'zod';
-import { Book } from './schemas/index.js';
+import { Book, TierRoutes } from './schemas/index.js';
 import { hashValue } from './util.js';
 
 export const ConnectionKind = z.enum(['openai', 'anthropic', 'openai-compatible', 'codex']);
@@ -16,7 +16,7 @@ const connection = z.object({ name: z.string().trim().min(1).max(120), provider:
 const save = connection.extend({ id: z.uuid().optional(), basis: z.string().optional(), key: z.string().max(5000).optional() });
 type Profile = z.infer<typeof connection> & { id: string; sealed: string };
 type Storage = 'local' | 'windows' | 'mounted';
-export const SharedModels = Book.pick({ models: true, agents: true, provider_routes: true });
+export const SharedModels = Book.pick({ models: true, agents: true, provider_routes: true }).extend({ tier_routes: TierRoutes.optional() });
 export type SharedModels = z.infer<typeof SharedModels>;
 
 export function deviceProfiles<T>(work: (profiles: ProviderProfiles) => T): T {
@@ -77,6 +77,7 @@ export class ProviderProfiles {
     this.db = new Database(path.join(this.folder, 'providers.sqlite'));
     this.db.pragma('journal_mode = WAL');
     this.db.exec(`CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, provider TEXT NOT NULL, endpoint TEXT NOT NULL, model TEXT NOT NULL, sealed TEXT NOT NULL, price_in REAL, price_out REAL);
+      CREATE TABLE IF NOT EXISTS favorite_models (profile TEXT NOT NULL, model TEXT NOT NULL, PRIMARY KEY (profile, model));
       CREATE TABLE IF NOT EXISTS model_settings (id INTEGER PRIMARY KEY CHECK (id=1), settings TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS probes (seq INTEGER PRIMARY KEY, profile TEXT NOT NULL, at TEXT NOT NULL, outcome TEXT NOT NULL, models TEXT NOT NULL, endpoint TEXT, model TEXT);`);
     this.db.transaction(() => {
@@ -171,6 +172,15 @@ export class ProviderProfiles {
     if (!p.sealed && (p.provider === 'openai' || p.provider === 'anthropic')) throw new Error('Save a credential for ' + p.name + ' on this device.');
     const key = this.readKey(p);
     return { id: p.id, provider: p.provider, model: p.model, endpoint: p.endpoint, key, price_in: p.price_in ?? undefined, price_out: p.price_out ?? undefined };
+  }
+  favoriteModels(id: string): string[] {
+    const rows = this.db.prepare('SELECT model FROM favorite_models WHERE profile=? ORDER BY model').all(id) as { model: string }[];
+    return rows.map(row => row.model);
+  }
+  setFavorite(id: string, model: string, favorite: boolean) {
+    this.profile(id);
+    const statement = favorite ? 'INSERT OR IGNORE INTO favorite_models (profile, model) VALUES (?, ?)' : 'DELETE FROM favorite_models WHERE profile=? AND model=?';
+    this.db.prepare(statement).run(id, model);
   }
   probes(id: string) {
     const rows = this.db.prepare('SELECT at,outcome,models,endpoint,model FROM probes WHERE profile=? ORDER BY seq DESC LIMIT 20').all(z.uuid().parse(id)) as { at: string; outcome: string; models: string; endpoint: string | null; model: string | null }[];

@@ -1,4 +1,4 @@
-import { castStarterVoices, INTERVIEW, startingAnswers } from '@quillgon/core';
+import { castStarterVoices, TASK_AGENTS, INTERVIEW, startingAnswers } from '@quillgon/core';
 import type { Discovery, DiscoveryKind } from '@quillgon/core';
 import type {
   AgentSuite,
@@ -925,7 +925,7 @@ function offlineTellFix(rule: string, text: string, prose: string): { find: stri
 }
 
 /** Test helper: an offline suite where any method can be replaced, recording every call. */
-export const routingTasks = ['direct','interview', 'plotPoints', 'structures', 'cards', 'encounters', 'write', 'voice', 'reviseLines', 'humanise', 'extract', 'reviseCard', 'reviseProse', 'read', 'continuity', 'judge', 'critique', 'sampleTurns', 'diverge', 'expand', 'talk', 'scribe', 'ghostPlan', 'ghostTurn', 'ghostWrap', 'ghostShape', 'ghostDraft', 'ghostRevise', 'interviewee', 'researchPlan', 'researchSearch', 'researchComps', 'researchMaterial'] as const satisfies readonly (keyof AgentSuite)[];
+export const routingTasks = Object.keys(TASK_AGENTS) as (keyof AgentSuite)[];
 
 export class ScriptedSuite extends OfflineSuite {
   readonly calls: { method: string; input: unknown }[] = [];

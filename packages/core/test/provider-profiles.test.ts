@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { expect,it,vi } from 'vitest';
-import { Book } from '../src/schemas/index.js';
+import { Book, taskRouteFor } from '../src/schemas/index.js';
 import { hashValue } from '../src/util.js';
 import { effectiveModels, ProviderProfiles } from '../src/provider-profiles.js';
 
@@ -58,12 +58,18 @@ it('applies saved tiers and task routes to older and new books without changing 
     const defaults = {
       models: { mid: { provider: 'codex' as const, model: 'editor' } },
       agents: { reader: 'mid' as const },
-      provider_routes: { default: { primary: profile.id } },
+      provider_routes: { default: { primary: profile.id }, extract: { primary: profile.id, model: 'task-model' } },
+      tier_routes: { small: { primary: profile.id, model: 'tier-model' }, reader: null },
     };
     expect(device.saveSharedModels(defaults, hashValue(null))).toBe(true);
     for (const book of [older, newer]) expect(effectiveModels(book)).toEqual(defaults);
     expect(device.saveSharedModels({ models: {}, agents: {} }, hashValue(null))).toBe(false);
     expect(device.sharedModels()).toEqual(defaults);
+    const shared = effectiveModels(older);
+    expect(taskRouteFor(shared, 'read', 'reader')).toBeUndefined();
+    expect(taskRouteFor(shared, 'direct', 'frontier')).toEqual(defaults.provider_routes.default);
+    expect(taskRouteFor(shared, 'voice', 'small')).toEqual(defaults.tier_routes.small);
+    expect(taskRouteFor(shared, 'extract', 'small')).toEqual(defaults.provider_routes.extract);
     expect(older.models.frontier?.provider).toBe('offline');
     expect(newer.provider_routes).toBeUndefined();
   } finally { device.close(); vi.unstubAllEnvs(); }
