@@ -12,6 +12,18 @@ export const Id = z
   .regex(/^[a-z0-9][a-z0-9-]*$/, 'ids must be lowercase slugs (a-z, 0-9, hyphen)');
 export type Id = z.infer<typeof Id>;
 
+export const StoryClaim = z.object({
+  id: z.uuid(), kind: z.enum(['fact', 'belief', 'relationship']),
+  subject: z.string().trim().min(1).max(200), predicate: z.string().trim().min(1).max(200),
+  value: z.string().trim().min(1).max(1000), holder: Id.nullable(), target: Id.nullable(),
+  certainty: z.enum(['known', 'believed', 'suspected', 'disputed', 'lie']),
+  effective: Id.nullable(), disclosed: Id.nullable(), supersedes: z.uuid().nullable(),
+  evidence: z.object({ scene: Id, revision: z.string().regex(/^[a-f0-9]{64}$/), start: z.number().int().nonnegative(),
+    end: z.number().int().positive(), quote: z.string().min(1).max(4000) }),
+});
+export type StoryClaim = z.infer<typeof StoryClaim>;
+export const ClaimLedger = z.object({ claims: z.array(StoryClaim).default([]) });
+
 export const Status = z.enum(['draft', 'approved', 'locked']);
 export type Status = z.infer<typeof Status>;
 

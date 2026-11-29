@@ -19,6 +19,7 @@ import { Shaping } from './views/shaping';
 import { RevisionReview } from './views/revision';
 import { TimelineView } from './views/timeline';
 import { StoryTimeline } from './views/story-timeline';
+import { StoryEvidence } from './views/story-evidence';
 import { ReadingCopy } from './views/reading-copy';
 import { NotebookView } from './views/notebook';
 import { ShareView } from './views/share';
@@ -76,6 +77,8 @@ function Shell() {
         return <Covers key={project.dir} />;
       case 'timeline':
         return project.life ? <TimelineView /> : <StoryTimeline key={project.dir} />;
+      case 'evidence':
+        return <StoryEvidence key={project.dir + (route.id ?? '')} character={route.id} />;
       case 'notebook':
         return project.life ? <NotebookView /> : <Dashboard />;
       case 'share':

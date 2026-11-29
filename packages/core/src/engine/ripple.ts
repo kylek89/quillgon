@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
-import { sceneCharacterVoices } from '../character-profiles.js';
+import { sceneCastDirection } from '../context.js';
 import path from 'node:path';
 import type { AgentSuite, ReviseCardInput } from '../agents/contracts.js';
 import { SceneCard } from '../schemas/index.js';
@@ -272,9 +272,9 @@ export class Ripple {
     for (const it of targets) {
       progress('prose', `Revising prose of ${it.scene} "${it.title}"`);
       const nc = it.card!.after!;
-      const voices = sceneCharacterVoices(p, it.scene, [nc.pov, ...nc.characters]);
       try {
-        const out = await this.agents.reviseProse({ intent: p.intent, change: this.data.description, old_card: it.card!.before, new_card: nc, old_prose: it.prose.before, voices });
+        const out = await this.agents.reviseProse({ intent: p.intent, change: this.data.description, old_card: it.card!.before,
+          new_card: nc, old_prose: it.prose.before, ...sceneCastDirection(p, it.scene, nc) });
         // The same house style and AI-habit cleanup as a fresh draft, before the author reviews it.
         const styled = await runStylePasses(this.store, this.agents, it.scene, out.prose, progress, { voice: false, ...(isLifeBook(p.book) ? { truth: truthGuard(p, nc.stories ?? []) } : {}) });
         it.prose.after = styled.prose;

@@ -76,6 +76,8 @@ GitHub confirmed `stable` as the fork's default branch. The six-commit integrati
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
 
+- Batch E, sourced beliefs and directed relationships. Docker passed 332 offline tests, both type checks, zero-warning lint and the 96-scene scale check. Chromium recorded a belief, opened its exact approved words and checked first disclosure. A later replacement preserved the conflicting earlier belief and the opposite relationship direction. A Day 4 flashback excluded the change on Day 10. New drafts, minimal rewrites and ripple revisions use the cast and viewpoint at their scene.
+
 - Batches C and F, manuscript identity and publication. Docker passed 331 offline tests, type checks, zero-warning lint, the 96-scene scale check, and the novel, life-story and guide browser workflows. A fresh archive restore reproduced the same Markdown, DOCX, EPUB and PDF files byte for byte. Original imported bytes and independent copies retained their revision links after a working rewrite or removal. Reader questions, follow-ups and citations stopped at the selected word inside the approved scene.
 
 - Character evolution across forks. Docker passed 328 offline tests, type checks, zero-warning lint and the updated browser workflow. A changed rhythm expired at the specified scene while a movement change persisted. A second-generation fork reopened in an empty library with the correct earlier voice and the original approved words establishing the change.

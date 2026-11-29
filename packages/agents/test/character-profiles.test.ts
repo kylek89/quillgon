@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { approvedEdition, BookLibrary, characterProfile, createArchive, GraphStore, readApprovedRevision, restoreArchive, saveCharacterProfile, sceneCharacterVoices, writerContext, type TraitValues } from '@quillgon/core';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -46,6 +46,12 @@ it('keeps physical, psychological, and dialogue changes attached to the right mo
   expect(prose).toContain('Give me a moment.');
   expect(prose).toContain('On whose authority?');
   expect(prose).not.toContain('Two left. Your move.');
+  const reviser = vi.spyOn(engine.agents, 'reviseProse');
+  await engine.pipeline.regenerate('s03', 'minimal');
+  const direction = reviser.mock.calls[0][0];
+  expect(direction.voices.find(v => v.character === actor)?.voice.sample_lines).toEqual(['Give me a moment.']);
+  expect(direction.character_profiles?.find(c => c.character === actor)?.details).toContain('Favors the left ankle.');
+  expect(JSON.stringify(direction.character_profiles)).not.toContain('The sealed verdict.');
   await set(actor, 's01', {});
   expect(characterProfile(store.project, actor, 's03').entering.coping).toBe('Counts breaths.');
 });

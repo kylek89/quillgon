@@ -7,6 +7,7 @@ import {
   CharacterBio,
   CharacterState,
   CharacterVoice,
+  ClaimLedger,
   FactGlossary,
   Intent,
   IdeaBoard,
@@ -73,6 +74,7 @@ export interface Project {
   style: StyleFiles;
   locations: Locations;
   factGlossary: FactGlossary;
+  claims?: import('./schemas/index.js').StoryClaim[];
   idea: IdeaBoard;
   // Life stories (empty for a novel).
   stories: Map<string, Story>;
@@ -100,6 +102,7 @@ export const paths = {
   timeline: 'timeline.yaml',
   locations: 'locations.yaml',
   factGlossary: 'facts.yaml',
+  claims: 'canon/claims.yaml',
   plotPoint: (id: string) => `plot-points/${id}.yaml`,
   thread: (id: string) => `threads/${id}.yaml`,
   obligation: (id: string) => `obligations/${id}.yaml`,
@@ -389,6 +392,7 @@ export function loadProject(dir: string): LoadResult {
     style: { samples, bannedRaw, banned, sheet },
     locations,
     factGlossary,
+    claims: yamlFile(ClaimLedger, paths.claims, {})?.claims ?? [],
     idea,
     stories,
     sessions,

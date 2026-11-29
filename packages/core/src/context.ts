@@ -2,12 +2,21 @@ import type { Project } from './project.js';
 import { sceneOrder, stateBefore } from './project.js';
 import type { ProjectIndex } from './index-db.js';
 import type { WriterInput } from './agents/contracts.js';
+import type { SceneCard } from './schemas/index.js';
 import { profileSceneOrder, sceneCharacterDescriptions, sceneCharacterVoices } from './character-profiles.js';
 import { approvedEdition, readApprovedRevision } from './edition.js';
 import { storyLedger } from './chronology.js';
+import { writerClaims } from './story-claims.js';
 import { obligationsForScene } from './obligations.js';
 import { styleRules } from './style-sheet.js';
 import { BUDGET, clip, storySoFar, wordsPerScene } from './scope.js';
+
+export function sceneCastDirection(p: Project, scene: string, card: SceneCard, order = profileSceneOrder(p)) {
+  const voices = sceneCharacterVoices(p, scene, [card.pov, ...card.characters], order);
+  const descriptions = sceneCharacterDescriptions(p, scene, card.characters, card.pov, order);
+  const claims = writerClaims(p, scene, card.pov);
+  return { voices, ...(descriptions.length ? { character_profiles: descriptions } : {}), ...(claims.length ? { claims } : {}) };
+}
 
 /**
  * Writer context per scene. Deliberately scoped: full-manuscript context makes the
@@ -35,8 +44,6 @@ export function writerContext(p: Project, sceneId: string, index: ProjectIndex |
     name: p.characters.get(c)?.bio.name ?? c,
     snapshot: stateBefore(p, c, sceneId, storyOrder)?.snapshot ?? null,
   }));
-  const voices = sceneCharacterVoices(p, sceneId, [card.pov, ...card.characters], storyOrder);
-  const descriptions = sceneCharacterDescriptions(p, sceneId, card.characters, card.pov, storyOrder);
   const timeline = p.timeline.events.some(e => e.placement) ? storyLedger(p, sceneId, card.pov).events
     .filter(e => e.placement && e.disclosed && (e.occurred || e.overlaps) && (e.known || p.book.pov_mode === 'third-omniscient'))
     .slice(-6).map(e => ({ description: clip(e.description, 220), learns_here: e.placement?.learned_in[card.pov] === sceneId })) : [];
@@ -58,8 +65,7 @@ export function writerContext(p: Project, sceneId: string, index: ProjectIndex |
     story_so_far: storySoFar(p, sceneId, BUDGET.storySoFar, flashback ? allowed : undefined),
     recent_cards: recent,
     states,
-    voices,
-    ...(descriptions.length ? { character_profiles: descriptions } : {}),
+    ...sceneCastDirection(p, sceneId, card, storyOrder),
     ...(timeline.length ? { timeline_events: timeline } : {}),
     threads,
     facts,

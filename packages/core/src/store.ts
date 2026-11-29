@@ -21,6 +21,7 @@ import {
   CharacterBio,
   CharacterState,
   CharacterVoice,
+  ClaimLedger,
   Intent,
   PlotPoint,
   ProseMeta,
@@ -314,6 +315,13 @@ export class GraphStore {
     this.project.factGlossary = g;
     this.after('facts');
     return g;
+  }
+
+  saveClaims(value: unknown) {
+    const ledger = parseOrThrow(ClaimLedger, value, paths.claims);
+    this.write(paths.claims, toYaml(ledger), true);
+    this.project.claims = ledger.claims;
+    this.after('claims');
   }
 
   /** Add facts that don't exist yet; existing ids are left alone. */

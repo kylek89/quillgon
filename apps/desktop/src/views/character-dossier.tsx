@@ -11,7 +11,7 @@ const groups = ['Physical', 'Personality', 'Psychology', 'Voice'] as const;
 type Group = typeof groups[number];
 
 export function CharacterDossier({ character, scenes }: { character: string; scenes: SceneSummary[] }) {
-  const { refresh } = useApp();
+  const { refresh, go } = useApp();
   const [scene, setScene] = useState('');
   const [group, setGroup] = useState<Group>('Physical');
   const [view, setView] = useState<CharacterProfileView | null>(null);
@@ -52,7 +52,7 @@ export function CharacterDossier({ character, scenes }: { character: string; sce
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <section className="card stack lg" aria-label="Character dossier">
-    <div className="card-head"><h3>Character dossier</h3></div>
+    <div className="card-head"><h3 className="grow">Character dossier</h3><Button onClick={() => go('evidence', character)}>Beliefs and relationships</Button></div>
     <Field label="Character at"><select className="select" value={scene} disabled={editing || busy} onChange={e => { setScene(e.target.value); setNotice(''); }}>
       <option value="">Story start</option>
       {scenes.map((s, i) => <option value={s.id} key={s.id}>{i + 1}. {s.card.title || s.id}</option>)}

@@ -41,6 +41,7 @@ export const writer = defineAgent({
       ].join('\n'));
     }
     if (i.facts.length) parts.push(`## Facts in play\n${i.facts.map((f) => `- \`${f.id}\`: ${f.statement}`).join('\n')}`);
+    if (i.claims?.length) parts.push('## Facts, beliefs and relationships at this point\nPreserve who holds each belief or feeling and when it changes.\n' + i.claims.join('\n'));
     if (i.timeline_events?.length) parts.push('## Story events available to this viewpoint\n' +
       i.timeline_events.map(e => (e.learns_here ? 'Learned during this scene: ' : 'Already known: ') + e.description).join('\n'));
     parts.push(

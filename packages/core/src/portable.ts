@@ -5,7 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { z } from 'zod';
 import { approvedEdition, readApprovedRevision } from './edition.js';
-import { Book, Timeline } from './schemas/index.js';
+import { Book, ClaimLedger, Timeline } from './schemas/index.js';
+import { ProfileHistory } from './character-fields.js';
 import { canonical, fromYaml } from './util.js';
 import { GraphStore } from './store.js';
 import type { BookLibrary } from './library.js';
@@ -134,7 +135,8 @@ export async function restoreArchive(library: BookLibrary, bytes: Buffer) {
       }
       const store = GraphStore.open(dir, { noIndex: true });
       try {
-        for (const { revision } of Object.values(approvedEdition(dir).accepted)) readApprovedRevision(dir, revision);
+        const damaged = checkSavedRevisions(dir);
+        if (damaged.length) throw new Error('A saved passage failed verification: ' + damaged[0].revision);
         await store.repo.init();
         store.repo.ensureIgnored(['audio/']);
         await store.checkpoint('Restored from ' + manifest.name);
@@ -206,6 +208,26 @@ export function checkSavedRevisions(dir: string) {
   const timelineFile = path.join(dir, 'timeline.yaml');
   const timeline = fs.existsSync(timelineFile) ? Timeline.safeParse(fromYaml(fs.readFileSync(timelineFile, 'utf8'))) : null;
   const cited = timeline?.success ? timeline.data.events.flatMap(e => e.placement?.evidence ? [e.placement.evidence] : []) : [];
+  const claimsFile = path.join(dir, 'canon', 'claims.yaml');
+  if (fs.existsSync(claimsFile)) {
+    const ledger = ClaimLedger.parse(fromYaml(fs.readFileSync(claimsFile, 'utf8')));
+    cited.push(...ledger.claims.map(c => c.evidence));
+  }
+  const characters = path.join(dir, 'characters');
+  for (const character of fs.existsSync(characters) ? fs.readdirSync(characters, { withFileTypes: true }) : []) {
+    if (!character.isDirectory()) continue;
+    const file = path.join(characters, character.name, 'development.yaml');
+    if (!fs.existsSync(file)) continue;
+    const history = ProfileHistory.parse(fromYaml(fs.readFileSync(file, 'utf8')));
+    for (const [scene, change] of Object.entries(history))
+      for (const anchor of Object.values(change.evidence ?? {})) if (anchor) cited.push({ scene, revision: anchor.revision });
+  }
+  const editions = path.join(dir, 'edition', 'editions');
+  for (const file of fs.existsSync(editions) ? fs.readdirSync(editions) : []) {
+    if (!/^[a-f0-9]{64}\.json$/.test(file)) continue;
+    const historic = approvedEdition(dir, file.slice(0, -5));
+    for (const [scene, receipt] of Object.entries(historic.accepted)) cited.push({ scene, revision: receipt.revision });
+  }
   const folder = path.join(dir, 'edition', 'revisions');
   const hashes = new Set([...Object.values(accepted).map(r => r.revision), ...cited.map(c => c.revision),
     ...(fs.existsSync(folder) ? fs.readdirSync(folder).filter(f => /^[a-f0-9]{64}\.json$/.test(f)).map(f => f.slice(0, -5)) : [])]);

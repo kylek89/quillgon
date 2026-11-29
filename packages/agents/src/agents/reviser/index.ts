@@ -39,6 +39,8 @@ export const reviseProse = defineAgent({
       json('Old card', i.old_card),
       json('New card', i.new_card),
       json('Dialogue direction by speaker', i.voices),
+      ...(i.character_profiles ? [json('Character details at this scene', i.character_profiles)] : []),
+      ...(i.claims ? [json('Viewpoint facts, beliefs and relationships', i.claims)] : []),
       `## Old prose\n${i.old_prose}`,
     ].join('\n\n'),
 });

@@ -190,6 +190,7 @@ export const WriterInput = z.object({
   encounter_settings: EncounterSettings.optional(),
   character_profiles: z.array(z.object({ character: Id, name: z.string(), details: z.string() })).optional(),
   timeline_events: z.array(z.object({ description: z.string(), learns_here: z.boolean() })).optional(),
+  claims: z.array(z.string()).optional(),
   states: z.array(z.object({ character: Id, name: z.string(), snapshot: StateSnapshot.nullable() })),
   voices: z.array(z.object({ character: Id, name: z.string(), voice: CharacterVoice })),
   threads: z.array(Thread),
@@ -263,7 +264,7 @@ export const ReviseProseInput = z.object({
   old_card: SceneCard,
   new_card: SceneCard,
   old_prose: z.string(),
-  voices: z.array(z.object({ character: Id, name: z.string(), voice: CharacterVoice })),
+  ...WriterInput.pick({ voices: true, character_profiles: true, claims: true }).shape,
 });
 export type ReviseProseInput = z.infer<typeof ReviseProseInput>;
 

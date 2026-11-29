@@ -16,6 +16,7 @@ export * from './edition.js';
 export * from './reading-copy.js';
 export * from './scene-versions.js';
 export * from './chronology.js';
+export * from './story-claims.js';
 export * from './library.js';
 export * from './portable.js';
 export * from './character-fields.js';
