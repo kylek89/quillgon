@@ -24,6 +24,7 @@ export * from './portable.js';
 export * from './series-canon.js';
 export * from './ripple-history.js';
 export * from './editorial.js';
+export * from './artwork.js';
 export * from './procedures.js';
 export * from './character-fields.js';
 export * from './character-profiles.js';

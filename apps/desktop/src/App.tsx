@@ -81,7 +81,7 @@ function Shell() {
       case 'settings':
         return <SettingsView tab={route.id} />;
       case 'covers':
-        return <Covers key={project.dir} />;
+        return <Covers key={project.dir+(route.id ?? '')} initial={route.id} />;
       case 'timeline':
         return project.life ? <TimelineView /> : <StoryTimeline key={project.dir} />;
       case 'evidence':

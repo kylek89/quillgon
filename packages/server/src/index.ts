@@ -18,6 +18,7 @@ import {
 } from '@quillgon/core';
 import { createSuite } from '@quillgon/agents';
 import { projectSnapshot, sceneDetail } from './snapshot.js';
+import { registerArtworkRoutes } from './artwork.js';
 import { registerEncounterRoutes } from './encounters.js';
 import { registerEditionRoutes } from './edition.js';
 import { registerChronologyRoutes } from './chronology.js';
@@ -254,7 +255,7 @@ export class NovelServer {
     const given = req.headers[TOKEN_HEADER];
     // EventSource, <img> and download links cannot set headers, so the event stream and
     // cover images (read-only GETs) also accept ?token=.
-    const queryToken = req.method === 'GET' && (url.pathname === '/api/events' || /^\/api\/covers\/[^/]+\/image$/.test(url.pathname) || /^\/api\/sessions\/[^/]+\/audio\/[^/]+$/.test(url.pathname));
+    const queryToken = req.method === 'GET' && (url.pathname === '/api/events' || /^\/api\/(?:covers|artwork)\/[^/]+\/image$/.test(url.pathname) || /^\/api\/sessions\/[^/]+\/audio\/[^/]+$/.test(url.pathname));
     const token = typeof given === 'string' ? given : queryToken ? url.searchParams.get('token') : null;
     if (!this.tokenMatches(token)) return send(res, 401, { error: 'missing or invalid API token' });
 
@@ -332,6 +333,7 @@ export class NovelServer {
 
   private register() {
     const r = this.route.bind(this);
+    registerArtworkRoutes(r);
     registerEncounterRoutes(r);
     registerEditionRoutes(r);
     registerActivityRoutes(r, bookHome);
@@ -413,7 +415,11 @@ export class NovelServer {
       // Capture this project's data before starting: opening another book cannot redirect the result.
       const project = structuredClone(engine.store.project);
       // Reads a snapshot and writes only covers/: it need not wait for (or hold up) store jobs.
-      return server.job('cover', progress => generateCover(project, parsed.data, progress), { queue: false });
+      return server.job('cover', async progress => {
+        const cover = await generateCover(project,parsed.data,progress);
+        await engine.store.commit('Generate cover · '+cover.title,{files:['canon/artwork/library.json','covers/'+cover.id+'.json']});
+        return cover;
+      }, { queue: false });
     });
 
     registerDictationRoutes(r);

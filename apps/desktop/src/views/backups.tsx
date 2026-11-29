@@ -8,6 +8,7 @@ type Diagnosis = { book: string; checked: string; scenes: number; characters: nu
 
 export function BackupPanel({ book, series }: { book: string; series: string | null }) {
   const [kind, setKind] = useState('book'), [name, setName] = useState(''), [audio, setAudio] = useState(false);
+  const [media,setMedia] = useState(true);
   const [points, setPoints] = useState<RestorePoint[]>([]), [chosen, setChosen] = useState('');
   const [version, setVersion] = useState(0), [report, setReport] = useState<Diagnosis | null>(null);
   const [notice, setNotice] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
@@ -29,9 +30,10 @@ export function BackupPanel({ book, series }: { book: string; series: string | n
     <legend>Restore points</legend>
     {series && <Field label="Back up"><select className="select" value={kind} onChange={e => setKind(e.target.value)}><option value="book">This book</option><option value="series">Entire series</option></select></Field>}
     <Field label="Restore point name"><input className="input" value={name} maxLength={200} onChange={e => setName(e.target.value)} /></Field>
+    <label><input type="checkbox" checked={media} onChange={e => setMedia(e.target.checked)} /> Include artwork files</label>
     <label><input type="checkbox" checked={audio} onChange={e => setAudio(e.target.checked)} /> Include private recordings</label>
     <div><Button disabled={!name.trim()} onClick={() => act(async () => {
-      await post('/library/backups', { [kind]: subject, name, audio }); setVersion(n => n + 1); setName(''); setNotice('Restore point saved.');
+      await post('/library/backups', { [kind]: subject, name, audio, media }); setVersion(n => n + 1); setName(''); setNotice('Restore point saved.');
     })}>Create restore point</Button></div>
     {!!points.length && <><Field label="Saved restore point"><select className="select" value={chosen} onChange={e => setChosen(e.target.value)}>
       {points.map(p => <option key={p.id} value={p.id}>{p.name} · {new Date(p.created).toLocaleString()}</option>)}</select></Field>

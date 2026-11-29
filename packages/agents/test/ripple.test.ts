@@ -1,7 +1,8 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { mechanicalContinuity, Ripple,readRippleTrace,historyRippleChange } from '@quillgon/core';
+import { mechanicalContinuity, Ripple,readRippleTrace,historyRippleChange,BookLibrary,createArchive,restoreArchive } from '@quillgon/core';
 import { fixtureEngine, fixtureExtractor } from './helpers.js';
 
 describe('phase 5: ripples', () => {
@@ -21,7 +22,15 @@ describe('phase 5: ripples', () => {
     store.saveProse('s01','A fact introduced in a later draft.','author');
     expect(readRippleTrace(store.dir,id,0,'s01')!.passage).toBe(body);
     expect(readRippleTrace(store.dir,id,0)!.snapshot?.refs).toEqual(opened.snapshot?.refs);
-    store.close();
+    const makeLibrary=()=>new BookLibrary(fs.mkdtempSync(path.join(os.tmpdir(),'quillgon-ripple-')));
+    const source=makeLibrary(),target=makeLibrary();
+    try {
+      const book=source.register(store);
+      await restoreArchive(target,createArchive(source,{book},'Ripple archive').bytes);
+      const dest=target.book(book).dir;
+      expect(readRippleTrace(dest,id,0,'s01')!.passage).toBe(body);
+      expect(readRippleTrace(dest,id)!.events).toEqual(readRippleTrace(store.dir,id)!.events);
+    } finally {source.close();target.close();store.close();}
   });
   it('a pinned act-1 plot point changes: expected scenes, a conflict for the locked confession, zero continuity issues after', async () => {
     const { store, agents, engine } = await fixtureEngine();

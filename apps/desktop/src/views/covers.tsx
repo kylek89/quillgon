@@ -1,3 +1,4 @@
+import { Artwork } from './artwork';
 import { useEffect, useState } from 'react';
 import { BookOpen, Download, Sparkles } from 'lucide-react';
 import { coverImageUrl, get } from '../lib/api';
@@ -10,7 +11,7 @@ interface Cover {
 }
 interface Library { ready: boolean; reason?: string; covers: Cover[] }
 
-export function Covers() {
+export function Covers({initial}:{initial?:string}) {
   const { project, job, jobs, toast } = useApp();
   const [library, setLibrary] = useState<Library | null>(null);
   const [error, setError] = useState('');
@@ -71,5 +72,6 @@ export function Covers() {
         </> : <div className="cover-placeholder"><BookOpen size={40} strokeWidth={1} /><h2>A cover that belongs to your story</h2><p className="muted">Generate your first cover. Each version stays here, so you can explore a new direction without losing a favorite.</p></div>}
       </section>
     </div>
+    <Artwork initial={initial}/>
   </div></div>;
 }

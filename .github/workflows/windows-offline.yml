@@ -4,6 +4,12 @@ on:
   push:
     branches: [fork/implementation]
     paths:
+      - 'packages/core/src/**'
+      - 'packages/agents/src/**'
+      - 'packages/server/src/**'
+      - 'apps/desktop/src/**'
+      - 'pnpm-lock.yaml'
+      - 'scripts/voice-flow.ts'
       - 'apps/desktop/electron/**'
       - 'apps/desktop/scripts/*package*'
       - 'apps/desktop/scripts/windows-runtime.mjs'

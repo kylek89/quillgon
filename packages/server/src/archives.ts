@@ -3,14 +3,14 @@ import { z } from 'zod';
 import { Binary, type RegisterRoute } from './routes.js';
 import { withLibrary } from './library.js';
 
-const selection = z.object({ book: z.uuid().optional(), series: z.uuid().optional(), name: z.string().trim().min(1).max(200), audio: z.boolean().default(false) });
+const selection = z.object({ book: z.uuid().optional(), series: z.uuid().optional(), name: z.string().trim().min(1).max(200), audio: z.boolean().default(false), media: z.boolean().default(true) });
 export function registerArchiveRoutes(route: RegisterRoute, home: () => string) {
   route('GET', '/api/library/backups/:id', ({ params }) => listRestorePoints(home(), z.uuid().parse(params.id)), true);
   route('POST', '/api/library/backups', ({ body, server }) => {
     server.assertIdle('create a restore point');
     const pick = selection.parse(body);
     if (!!pick.book === !!pick.series) throw new Error('Choose one book or one series.');
-    return withLibrary(home(), lib => saveRestorePoint(lib, pick, pick.name, pick.audio));
+    return withLibrary(home(), lib => saveRestorePoint(lib, pick, pick.name, pick.audio, false, pick.media));
   }, true);
   route('GET', '/api/library/archives/:id/download', ({ params }) => new Binary('application/gzip', pointBytes(home(), params.id)), true);
   route('POST', '/api/library/archives/restore', async ({ body, server }) => {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { characterFields, voiceAuditions, type Trait, type TraitValues } from '@quillgon/core/character-fields';
 import type { ApprovedRevision, CharacterProfileView } from '@quillgon/core';
+import { CharacterPortrait } from './artwork';
 import { Button, Field } from '../components/ui';
 import { get, put } from '../lib/api';
 import { useApp } from '../lib/app';
@@ -57,6 +58,7 @@ export function CharacterDossier({ character, scenes }: { character: string; sce
       <option value="">Story start</option>
       {scenes.map((s, i) => <option value={s.id} key={s.id}>{i + 1}. {s.card.title || s.id}</option>)}
     </select></Field>
+    <CharacterPortrait id={character} scene={scene || undefined}/>
     <div className="btn-row" role="group" aria-label="Dossier sections">{groups.map(g =>
       <Button key={g} aria-pressed={group === g} variant={group === g ? 'primary' : 'default'} onClick={() => setGroup(g)}>{g}</Button>)}</div>
     {view && !editing && <>

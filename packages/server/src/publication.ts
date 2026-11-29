@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { zipSync, unzipSync, strFromU8, strToU8, type Zippable } from 'fflate';
 import { z } from 'zod';
-import { approvedEdition, canonical, PublicationMetadata, readApprovedRevision, readingIndex, type GraphStore } from '@quillgon/core';
+import { approvedEdition, canonical, saveArtworkPublication, PublicationMetadata, readApprovedRevision, readingIndex, type GraphStore } from '@quillgon/core';
 import { coverImage } from './covers.js';
 
 export const PublicationFormat = z.enum(['md', 'docx', 'epub', 'pdf']);
@@ -16,16 +16,19 @@ export function publicationSettings(store: GraphStore) {
   return fs.existsSync(filename) ? PublicationMetadata.parse(JSON.parse(fs.readFileSync(filename, 'utf8')))
     : PublicationMetadata.parse({ title: store.book.title, front: store.book.kind === 'novel' ? '' : store.readReport('authors-note.md')?.trim() ?? '' });
 }
+export function selectedCoverChange(store: GraphStore, version: string) {
+  const filename = path.join(store.dir,settings);
+  return {file:settings,before:fs.existsSync(filename) ? fs.readFileSync(filename,'utf8') : null,
+    after:JSON.stringify({...publicationSettings(store),cover:version},null,2)+'\n'};
+}
 export async function savePublicationSettings(store: GraphStore, input: unknown) {
   const { metadata, basis } = z.object({ metadata: PublicationMetadata, basis: z.string() }).parse(input);
   if (hash(canonical(publicationSettings(store))) !== basis) throw new Error('Publication settings changed. Reopen them before saving.');
   if (metadata.cover) coverImage(store.dir, metadata.cover);
   const filename = path.join(store.dir, settings);
-  fs.mkdirSync(path.dirname(filename), { recursive: true });
-  const temp = filename + '.' + randomUUID();
-  try { fs.writeFileSync(temp, JSON.stringify(metadata, null, 2) + '\n'); fs.renameSync(temp, filename); }
-  finally { fs.rmSync(temp, { force: true }); }
-  await store.commit('Save publication details', { files: [settings] });
+  const files = saveArtworkPublication(store.dir,{file:settings,before:fs.existsSync(filename) ? fs.readFileSync(filename,'utf8') : null,
+    after:JSON.stringify(metadata,null,2)+'\n'},metadata.cover ?? null);
+  await store.commit('Save publication details', { files });
 }
 export function publicationForm(store: GraphStore) {
   const metadata = publicationSettings(store);

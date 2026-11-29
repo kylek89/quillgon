@@ -101,7 +101,10 @@ export class Repo {
     const ignore = path.join(this.dir, '.gitignore');
     const text = fs.existsSync(ignore) ? fs.readFileSync(ignore, 'utf8') : '';
     const lines = new Set(text.split(/\r?\n/).map((l) => l.trim()));
-    const missing = ['.engine/', 'export/', 'runs/jobs/', 'history/ripples/', ...extra].filter((e) => !lines.has(e) && !lines.has(e.slice(0, -1)) && !lines.has('/' + e));
+    const media = ['art', 'portraits', 'covers'].flatMap(dir =>
+      ['[pP][nN][gG]', '[jJ][pP][gG]', '[jJ][pP][eE][gG]', '[wW][eE][bB][pP]'].map(extension => dir+'/**/*.'+extension));
+    const defaults = ['.engine/', 'export/', 'runs/jobs/', 'history/ripples/', 'assets/objects/', ...media];
+    const missing = [...defaults, ...extra].filter(e => !lines.has(e) && !lines.has('/'+e) && !(e.endsWith('/') && lines.has(e.slice(0,-1))));
     if (missing.length) fs.writeFileSync(ignore, text + (text && !text.endsWith('\n') ? '\n' : '') + missing.join('\n') + '\n');
   }
 

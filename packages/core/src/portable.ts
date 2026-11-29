@@ -10,6 +10,7 @@ import { ProfileHistory } from './character-fields.js';
 import { canonical, fromYaml } from './util.js';
 import { GraphStore } from './store.js';
 import { recoverFileTransactions } from './file-transaction.js';
+import { artworkCatalog,artworkBytes } from './artwork.js';
 import { verifyAttachmentSources } from './attachments.js';
 import type { BookLibrary } from './library.js';
 
@@ -21,7 +22,7 @@ const historyEntry = z.object({ at: z.string(), action: z.string(), subject: z.u
 const manifestSchema = z.object({
   version: z.literal(1), name: z.string().trim().min(1).max(200), created: z.iso.datetime(),
   audio: z.boolean(), books: z.array(bookEntry).min(1), series: members.nullable(),
-  history: z.array(historyEntry),
+  history: z.array(historyEntry), media: z.boolean().optional(),
 });
 export type PortableManifest = z.infer<typeof manifestSchema>;
 export class ArchiveConflict extends Error {}
@@ -31,7 +32,8 @@ const roots = new Set(['book.yaml','intent.md','structure.yaml','timeline.yaml',
   'characters','scenes','style','threads','obligations','plot-points','stories','sessions','ghostwriter','research','prompts',
   'reports','covers','portraits','art','assets','edition','sources','materials','history','canon','series','operations','runs']);
 const maximum = 512 * 1024 * 1024;
-function included(rel: string, audio: boolean) {
+function included(rel: string, audio: boolean, media = true) {
+  if (!media && (/^assets\/objects(?:\/|$)/.test(rel) || /^(?:art|portraits|covers)\/.*\.(?:png|jpg|jpeg|webp)$/i.test(rel))) return false;
   const parts = rel.split('/');
   // eslint-disable-next-line no-control-regex
   return parts.every(p => p.length > 0 && p !== '..' && !p.startsWith('.') && !/[<>:"\\|?*\x00-\x1f]/.test(p) &&
@@ -39,13 +41,13 @@ function included(rel: string, audio: boolean) {
     (roots.has(parts[0]) || (audio && parts[0] === 'audio'));
 }
 
-function collectBook(dir: string, id: string, title: string, audio: boolean, objects: Archive['objects'], budget: { bytes: number }) {
+function collectBook(dir: string, id: string, title: string, audio: boolean, media: boolean, objects: Archive['objects'], budget: { bytes: number }) {
   recoverFileTransactions(dir);
   const files: Record<string, string> = {};
   function visit(folder: string, parent: string) {
     for (const entry of fs.readdirSync(folder, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name, 'en'))) {
       const rel = parent ? parent + '/' + entry.name : entry.name;
-      if (!included(rel, audio)) continue;
+      if (!included(rel, audio, media)) continue;
       const filename = path.join(folder, entry.name);
       if (entry.isDirectory()) visit(filename, rel);
       else if (entry.isFile()) {
@@ -57,6 +59,13 @@ function collectBook(dir: string, id: string, title: string, audio: boolean, obj
     }
   }
   visit(dir, '');
+  if(media) {
+    const allowed=new Set<string>(files['assets/omitted-artwork.json'] ? JSON.parse(Buffer.from(objects[files['assets/omitted-artwork.json']],'base64').toString('utf8')) : []);
+    for(const a of artworkCatalog(dir).assets)for(const v of a.versions){
+      if(v.available)artworkBytes(dir,v.id);
+      else if(!allowed.has(v.hash))throw new Error('The image for '+a.title+' is missing. Restore the image or choose a backup without artwork.');
+    }
+  }
   if (!files['book.yaml']) throw new Error('The registered book folder is missing.');
   if (fs.existsSync(path.join(dir, '.git'))) {
     const history = execFileSync('git', ['log', '--all', '--format=%H%x09%aI%x09%s'], { cwd: dir, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
@@ -75,7 +84,7 @@ function collectBook(dir: string, id: string, title: string, audio: boolean, obj
   return { id, title, files };
 }
 
-export function createArchive(library: BookLibrary, selection: { book?: string; series?: string }, name: string, audio = false) {
+export function createArchive(library: BookLibrary, selection: { book?: string; series?: string }, name: string, audio = false, media = true) {
   const view = library.view();
   const series = selection.series ? view.series.find(s => s.id === selection.series) : undefined;
   if (selection.series && !series) throw new Error('Unknown series.');
@@ -85,8 +94,8 @@ export function createArchive(library: BookLibrary, selection: { book?: string; 
   const ids = new Set(selected.map(b => b.id));
   if (series) ids.add(series.id);
   const objects: Archive['objects'] = {}, budget = { bytes: 0 };
-  const manifest = manifestSchema.parse({ version: 1, name, created: new Date().toISOString(), audio,
-    books: selected.map(b => collectBook(b.dir, b.id, b.title, audio, objects, budget)),
+  const manifest = manifestSchema.parse({ version: 1, name, created: new Date().toISOString(), audio, media,
+    books: selected.map(b => collectBook(b.dir, b.id, b.title, audio, media, objects, budget)),
     series: series ? { id: series.id, title: series.title, archived: !!series.archived, volumes: selected.map(b => b.id) } : null,
     history: library.historyFor([...ids]),
   });
@@ -105,7 +114,7 @@ export function verifyArchive(bytes: Buffer): Archive {
   for (const book of parsed.manifest.books) {
     const names = new Set<string>();
     for (const [file, hash] of Object.entries(book.files)) {
-      if (!included(file, parsed.manifest.audio) || names.has(file.toLowerCase())) throw new Error('An archive file has an invalid or duplicate name.');
+      if (!included(file, parsed.manifest.audio, parsed.manifest.media) || names.has(file.toLowerCase())) throw new Error('An archive file has an invalid or duplicate name.');
       names.add(file.toLowerCase()); used.add(hash);
     }
     if (!book.files['book.yaml']) throw new Error('Missing book manifest.');
@@ -141,6 +150,17 @@ export async function restoreArchive(library: BookLibrary, bytes: Buffer) {
         const damaged = checkSavedRevisions(dir);
         if (damaged.length) throw new Error('A saved passage failed verification: ' + damaged[0].revision);
         verifyAttachmentSources(store);
+        const registry=artworkCatalog(dir),marker=path.join(dir,'assets','omitted-artwork.json');
+        const omitted=new Set<string>(fs.existsSync(marker) ? z.array(objectId).parse(JSON.parse(fs.readFileSync(marker,'utf8'))) : []);
+        for(const asset of registry.assets)for(const v of asset.versions) {
+          if(v.available)artworkBytes(dir,v.id);
+          else if(manifest.media===false)omitted.add(v.hash);
+          else if(!omitted.has(v.hash))throw new Error('An archived artwork image is missing for '+asset.title+'.');
+        }
+        if(manifest.media===false && omitted.size) {
+          fs.mkdirSync(path.dirname(marker),{recursive:true});
+          fs.writeFileSync(marker,JSON.stringify([...omitted])+'\n');
+        }
         await store.repo.init();
         store.repo.ensureIgnored(['audio/']);
         await store.checkpoint('Restored from ' + manifest.name);
@@ -189,9 +209,9 @@ export function listRestorePoints(home: string, subject: string) {
 export function pointBytes(home: string, id: string) {
   return fs.readFileSync(path.join(backupFolder(home), z.uuid().parse(id), 'book.qga'));
 }
-export function saveRestorePoint(library: BookLibrary, selection: { book?: string; series?: string }, name: string, audio = false, automatic = false) {
+export function saveRestorePoint(library: BookLibrary, selection: { book?: string; series?: string }, name: string, audio = false, automatic = false, media = true) {
   const subject = z.uuid().parse(selection.series ?? selection.book);
-  const { bytes, manifest } = createArchive(library, selection, name, audio);
+  const { bytes, manifest } = createArchive(library, selection, name, audio, media);
   const folder = backupFolder(library.home), id = randomUUID();
   const point: RestorePoint = { id, subject, created: manifest.created, name, automatic, size: bytes.length };
   fs.mkdirSync(folder, { recursive: true });
