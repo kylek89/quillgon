@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Feather } from 'lucide-react';
 import type { BookKind } from '@quillgon/core';
 import { Button, Field, Segmented } from '../components/ui';
-import { post } from '../lib/api';
+import { get, post } from '../lib/api';
 import { useApp } from '../lib/app';
 
 const KINDS: { value: BookKind; label: string; desc: string }[] = [
@@ -18,6 +18,19 @@ const PRESETS: { value: Preset; label: string }[] = [
   { value: 'self-help', label: 'Self-help' },
   { value: 'general', label: 'Something else' },
 ];
+
+const PROVIDER_HINTS: Record<string, string> = {
+  shared: 'Uses your shared settings from Models and cost.',
+  offline: 'Explore the workflow with placeholder output. This sets the default for all your books.',
+  codex: 'Uses your Codex subscription for all books. Sign in with codex login on this computer.',
+  openai: 'Uses the OpenAI API for all books. Set OPENAI_API_KEY before launching Quillgon.',
+};
+
+interface ModelChoices {
+  profiles: { id: string; name: string; model: string }[];
+  suggested: string;
+  sharedLabel?: string;
+}
 
 interface NewBookFormProps {
   busy: boolean;
@@ -42,10 +55,24 @@ export function NewBookForm({ busy, setBusy, onCancel }: NewBookFormProps) {
   const [dir, setDir] = useState('');
   const [words, setWords] = useState(12000);
   const [lifeWords, setLifeWords] = useState(50000);
-  const [provider, setProvider] = useState('openai');
+  const [choices, setChoices] = useState<ModelChoices | null>(null);
+  const [choiceError, setChoiceError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [selection, setSelection] = useState<string | null>(null);
+  const provider = selection ?? choices?.suggested ?? '';
+  const savedConnection = choices?.profiles.find(p => p.id === provider);
+
+  useEffect(() => {
+    let current = true;
+    get<ModelChoices>('/providers/new-book').then(
+      result => { if (current) setChoices(result); },
+      e => { if (current) setChoiceError(e.message); },
+    );
+    return () => { current = false; };
+  }, [attempt]);
 
   const create = async () => {
-    if (busy || !title.trim()) return;
+    if (busy || !title.trim() || !provider) return;
     setError('');
     setBusy(true);
     try {
@@ -54,6 +81,8 @@ export function NewBookForm({ busy, setBusy, onCancel }: NewBookFormProps) {
         title,
         dir: dir || `~/${life ? 'Books' : 'Novels'}/${title.replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-')}`,
         target_words: life ? lifeWords : words,
+        initialize_models: provider !== 'shared',
+        ...(savedConnection ? { connection: savedConnection.id } : {}),
         offline: provider === 'offline',
         codex: provider === 'codex',
         kind,
@@ -157,21 +186,29 @@ export function NewBookForm({ busy, setBusy, onCancel }: NewBookFormProps) {
             </select>
           </Field>
         )}
-        <Field label="Models">
-          <select className="select" value={provider} onChange={(e) => setProvider(e.target.value)}>
-            <option value="openai">OpenAI (API key)</option>
-            <option value="codex">Codex subscription</option>
-            <option value="offline">Offline (try it out)</option>
-          </select>
+        <Field label="Models" hint={savedConnection ? 'Use this connection as the default for all books.' : PROVIDER_HINTS[provider]}>
+          {choices?.sharedLabel ? <span>{choices.sharedLabel}</span> : (
+            <select className="select" value={provider} disabled={!choices} onChange={(e) => setSelection(e.target.value)}>
+              <option value="" disabled>{choices ? 'Choose a connection' : choiceError ? 'Connections unavailable' : 'Loading connections…'}</option>
+              {!!choices?.profiles.length && <optgroup label="Saved connections">
+                {choices.profiles.map(p => <option key={p.id} value={p.id}>{p.name} · {p.model || 'Account default'}</option>)}
+              </optgroup>}
+              <option value="openai">OpenAI (API key)</option>
+              <option value="codex">Codex subscription</option>
+              <option value="offline">Offline (try it out)</option>
+            </select>
+          )}
         </Field>
       </div>
-      <p className="muted">{provider === 'codex' ? 'Sign in with ChatGPT using codex login on this computer first. Your Codex plan limits apply.' : provider === 'openai' ? 'Set OPENAI_API_KEY before starting Quillgon. API usage is billed separately from ChatGPT.' : 'Placeholder output for exploring the workflow without a model connection.'}</p>
+      {choiceError && <div role="alert">Couldn’t load saved connections. {choiceError}{' '}
+        <Button onClick={() => { setChoiceError(''); setAttempt(n => n + 1); }}>Retry</Button>
+      </div>}
       <Field label="Folder" hint="Choose where your manuscript is saved on this computer.">
         <input className="input" value={dir} onChange={(e) => setDir(e.target.value)} placeholder={`~/${kind === 'novel' ? 'Novels' : 'Books'}/${title.replace(/\s+/g, '-') || 'my-book'}`} />
       </Field>
       {error && <p role="alert">{error}</p>}
       <div className="btn-row">
-        <Button variant="primary" size="lg" disabled={!title.trim() || busy} onClick={create} icon={<Feather aria-hidden="true" />}>
+        <Button variant="primary" size="lg" disabled={!title.trim() || !provider || busy} onClick={create} icon={<Feather aria-hidden="true" />}>
           {busy ? 'Creating…' : 'Create book'}
         </Button>
         {onCancel && <Button onClick={onCancel} disabled={busy}>Cancel</Button>}

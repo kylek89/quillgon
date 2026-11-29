@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { z } from 'zod';
+import { Book } from './schemas/index.js';
 import { hashValue } from './util.js';
 
 export const ConnectionKind = z.enum(['openai', 'anthropic', 'openai-compatible', 'codex']);
@@ -15,6 +16,23 @@ const connection = z.object({ name: z.string().trim().min(1).max(120), provider:
 const save = connection.extend({ id: z.uuid().optional(), basis: z.string().optional(), key: z.string().max(5000).optional() });
 type Profile = z.infer<typeof connection> & { id: string; sealed: string };
 type Storage = 'local' | 'windows' | 'mounted';
+export const SharedModels = Book.pick({ models: true, agents: true, provider_routes: true });
+export type SharedModels = z.infer<typeof SharedModels>;
+
+export function deviceProfiles<T>(work: (profiles: ProviderProfiles) => T): T {
+  const profiles = new ProviderProfiles();
+  try { return work(profiles); } finally { profiles.close(); }
+}
+
+/** Prefer this installation's model choices. Older manuscripts supply the initial settings. */
+export function effectiveModels(book: Book): SharedModels {
+  if (fs.existsSync(path.join(deviceHome(), '.quillgon', 'providers.sqlite'))) {
+    const shared = deviceProfiles(profiles => profiles.sharedModels());
+    if (shared) return shared;
+  }
+  return { models: book.models, agents: book.agents, provider_routes: book.provider_routes };
+}
+
 const mountedKeyFile = '/run/secrets/quillgon_vault_key';
 function encrypt(key: Buffer, value: string) {
   const nonce = randomBytes(12), cipher = createCipheriv('aes-256-gcm', key, nonce);
@@ -48,7 +66,7 @@ export function normalizedEndpoint(kind: ConnectionKind, value: string) {
   return url.toString().replace(/\/$/, '');
 }
 
-/** A device database, always outside the book. Only opaque connection IDs go in book.yaml. */
+/** Connections, credentials and shared model settings belong to the installation. */
 export class ProviderProfiles {
   private db: Database.Database;
   private folder: string;
@@ -59,6 +77,7 @@ export class ProviderProfiles {
     this.db = new Database(path.join(this.folder, 'providers.sqlite'));
     this.db.pragma('journal_mode = WAL');
     this.db.exec(`CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, provider TEXT NOT NULL, endpoint TEXT NOT NULL, model TEXT NOT NULL, sealed TEXT NOT NULL, price_in REAL, price_out REAL);
+      CREATE TABLE IF NOT EXISTS model_settings (id INTEGER PRIMARY KEY CHECK (id=1), settings TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS probes (seq INTEGER PRIMARY KEY, profile TEXT NOT NULL, at TEXT NOT NULL, outcome TEXT NOT NULL, models TEXT NOT NULL, endpoint TEXT, model TEXT);`);
     this.db.transaction(() => {
       const fields = (table: string) => new Set((this.db.pragma('table_info(' + table + ')') as { name: string }[]).map(f => f.name));
@@ -69,6 +88,20 @@ export class ProviderProfiles {
     this.storage = storage ?? (process.platform === 'win32' ? 'windows' : fs.existsSync(mountedKeyFile) ? 'mounted' : 'local');
   }
   close() { this.db.close(); }
+
+  sharedModels(): SharedModels | null {
+    const row = this.db.prepare('SELECT settings FROM model_settings WHERE id=1').get() as { settings: string } | undefined;
+    return row ? SharedModels.parse(JSON.parse(row.settings)) : null;
+  }
+
+  saveSharedModels(value: SharedModels, basis: string): boolean {
+    const settings = SharedModels.parse(value);
+    return this.db.transaction(() => {
+      if (hashValue(this.sharedModels()) !== basis) return false;
+      this.db.prepare('INSERT OR REPLACE INTO model_settings VALUES (1, ?)').run(JSON.stringify(settings));
+      return true;
+    }).immediate();
+  }
 
   private localKey(create: boolean) {
     const file = path.join(this.folder,'provider-key');

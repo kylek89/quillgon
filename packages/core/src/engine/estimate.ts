@@ -4,7 +4,7 @@ import { sceneOrder } from '../project.js';
 import type { GraphStore } from '../store.js';
 import { writerContext } from '../context.js';
 import { BUDGET } from '../scope.js';
-import { ProviderProfiles, type PublicProfile } from '../provider-profiles.js';
+import { effectiveModels, ProviderProfiles, type PublicProfile } from '../provider-profiles.js';
 
 const TOKENS_PER_WORD = 1.35;
 
@@ -31,9 +31,10 @@ export interface Estimate {
  * per-scene context size and output length from the target word count, priced per agent tier.
  */
 export function estimate(p: Project): Estimate {
-  const tierOf = (a: AgentName): ModelTier => p.book.agents[a] ?? DEFAULT_AGENT_TIERS[a];
-  const cfg = (a: AgentName) => ({ ...DEFAULT_MODELS[tierOf(a)], ...(p.book.models[tierOf(a)] ?? {}) });
-  const routes = process.env.QUILLGON_OFFLINE === '1' ? {} : p.book.provider_routes ?? {};
+  const settings = effectiveModels(p.book);
+  const tierOf = (a: AgentName): ModelTier => settings.agents[a] ?? DEFAULT_AGENT_TIERS[a];
+  const cfg = (a: AgentName) => ({ ...DEFAULT_MODELS[tierOf(a)], ...(settings.models[tierOf(a)] ?? {}) });
+  const routes = process.env.QUILLGON_OFFLINE === '1' ? {} : settings.provider_routes ?? {};
   let profiles: PublicProfile[] = [];
   if (Object.keys(routes).length) {
     const device = new ProviderProfiles();

@@ -180,7 +180,9 @@ Books are stored in local Markdown and YAML files. Connected AI providers receiv
 
 ### 🔌 Connect a model
 
-**OpenAI is the default**, using the Responses API through the official OpenAI SDK. Set `OPENAI_API_KEY` in the environment that launches Quillgon, then restart it. API usage is billed separately from ChatGPT/Codex subscriptions. Models per tier live in each book's `book.yaml`, and you can change them under Settings → Models. Defaults (editable prices in USD per million tokens):
+In **Settings → Models and cost**, add a provider connection, then choose it under **Task routing for all books → Default for all books** and save the route. For **Open Router**, choose the named provider, enter your model ID and API key, and save the connection. Existing and new books use the same default, task-specific connections, and model tiers on this installation. The first shared setting you save takes precedence over older settings stored in individual books.
+
+Direct OpenAI access uses the Responses API and the launch environment’s `OPENAI_API_KEY`. The default tier prices below are in USD per million tokens.
 
 | Tier | Default | Used by |
 | --- | --- | --- |
@@ -231,7 +233,7 @@ Before you install one:
 
 - **Installers are unsigned unless you configure signing.** macOS builds are only ad-hoc signed, so macOS reports an unidentified developer: Control-click the app and choose **Open** the first time. Windows SmartScreen warns about an unknown publisher. To sign, set electron-builder's variables (`CSC_LINK` and `CSC_KEY_PASSWORD`, plus `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` to notarize); the release workflow reads them from the repository secrets listed at its top.
 - **Git must be installed.** Every book is a Git repository. The `.deb` depends on `git`.
-- **API keys come from the environment.** An app started from the Dock, the Start menu or a launcher does not see variables set in your shell profile. Start it from a terminal where `OPENAI_API_KEY` is set (on macOS, `/Applications/Quillgon.app/Contents/MacOS/Quillgon`), or use Offline models.
+- **Environment-based API keys.** Saved provider connections work in the installed app. An app started from the Dock, the Start menu or a launcher does not see variables set in your shell profile. Start it from a terminal where `OPENAI_API_KEY` is set (on macOS, `/Applications/Quillgon.app/Contents/MacOS/Quillgon`), or use Offline models.
 - **Codex subscription in an installed app needs your own Codex binary.** The Codex SDK runs the binary from its own npm package, which the installer does not include. Install the Codex CLI and set `QUILLGON_CODEX_PATH` to its path (the output of `which codex`) in the environment that launches Quillgon.
 - The installers use Electron's default icon.
 

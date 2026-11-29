@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
+  effectiveModels,
   checkCleanup,
   cleanDictation,
   dictionaryFor,
@@ -37,8 +38,11 @@ export interface VoiceStatus {
   reason?: string;
 }
 
-const isOffline = (p: Project) => process.env.QUILLGON_OFFLINE === '1' || p.book.models.frontier?.provider === 'offline';
-const openaiKeyEnv = (p: Project) => (p.book.models.frontier?.provider === 'openai' && p.book.models.frontier.api_key_env) || 'OPENAI_API_KEY';
+const isOffline = (p: Project) => process.env.QUILLGON_OFFLINE === '1' || effectiveModels(p.book).models.frontier?.provider === 'offline';
+const openaiKeyEnv = (p: Project) => {
+  const frontier = effectiveModels(p.book).models.frontier;
+  return (frontier?.provider === 'openai' && frontier.api_key_env) || 'OPENAI_API_KEY';
+};
 const whisperCmd = () => process.env.QUILLGON_WHISPER_CMD?.trim() || '';
 const whisperModel = () => process.env.QUILLGON_WHISPER_MODEL?.trim() || '';
 
@@ -102,7 +106,7 @@ export async function transcribe(p: Project, wav: Buffer, opts: { prompt?: strin
   if (status.provider === 'offline')
     return { text: opts.offlineText ?? process.env.QUILLGON_OFFLINE_TRANSCRIPT ?? 'Um, this is what an offline transcript looks like. Connect a speech model in Settings, Voice.', provider: 'offline' };
   if (status.provider === 'local') return { text: await whisperCpp(wav, p.book.voice.language, opts.prompt ?? ''), provider: 'local' };
-  const config = p.book.models.frontier;
+  const config = effectiveModels(p.book).models.frontier;
   const base = ((config?.provider === 'openai' ? config.base_url : undefined) || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
   const form = new FormData();
   form.append('file', new Blob([new Uint8Array(wav)], { type: 'audio/wav' }), 'speech.wav');

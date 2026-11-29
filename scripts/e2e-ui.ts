@@ -584,9 +584,18 @@ try {
   await retrieved.getByRole('button',{ name:'Use this context for chat' }).click();
   await retrieved.getByRole('button',{ name:'Clear chat context' }).waitFor();
   step('context inspector: opened the exact retrieved words and selected the saved context for a conversation');
-  const modelServer = http.createServer((req, res) => {
-    res.writeHead(req.url === '/v1/models' && req.headers.authorization === 'Bearer fixture-browser-key' ? 200 : 400, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ data: [{ id: 'fixture-editor' }] }));
+  let ideaCalls = 0;
+  const modelServer = http.createServer(async (req, res) => {
+    res.setHeader('content-type', 'application/json');
+    if (req.headers.authorization !== 'Bearer fixture-browser-key') { res.writeHead(401).end(); return; }
+    if (req.url === '/v1/models') { res.end(JSON.stringify({ data: [{ id: 'fixture-editor' }] })); return; }
+    if (req.url !== '/v1/chat/completions') { res.writeHead(404).end(); return; }
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk);
+    if (JSON.parse(Buffer.concat(chunks).toString()).model !== 'fixture-editor') { res.writeHead(400).end(); return; }
+    ideaCalls++;
+    const candidates = [{ kind: 'what-if', text: 'A library card arrives from tomorrow.', probability: 0.1 }];
+    res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ candidates }) } }] }));
   });
   modelServer.listen(0, '127.0.0.1'); await once(modelServer, 'listening');
   try {
@@ -596,7 +605,10 @@ try {
     await connections.getByRole('button', { name: 'Add connection' }).waitFor();
     if (await connections.getByText(/vault|passphrase/i).count()) throw new Error('Provider setup unexpectedly requires a passphrase.');
     await connections.getByRole('button', { name: 'Add connection' }).click();
-    await connections.getByLabel('Connection name').fill('Browser editing model');
+    await connections.getByLabel('Provider', { exact: true }).selectOption({ label: 'Open Router' });
+    if (await connections.getByLabel('Connection name').inputValue() !== 'Open Router') throw new Error('Expected the named Open Router preset');
+    await connections.getByLabel('Provider', { exact: true }).selectOption('openai-compatible');
+    await connections.getByLabel('Connection name').fill('Open Router');
     await connections.getByLabel('Provider base URL').fill('http://127.0.0.1:' + (modelServer.address() as { port: number }).port + '/v1');
     await connections.getByLabel('Connection model').fill('fixture-editor');
     await connections.getByLabel('Connection API key').fill('fixture-browser-key');
@@ -605,13 +617,41 @@ try {
     await connections.getByRole('button', { name: 'Test connection' }).click();
     await connections.getByText('1 available model', { exact: true }).click();
     await connections.getByText('fixture-editor', { exact: true }).waitFor();
-    await connections.getByLabel('Primary connection').selectOption({ label: 'Browser editing model' });
+    await connections.getByLabel('Task', { exact: true }).selectOption('write');
+    await connections.getByLabel('Primary connection').selectOption({ label: 'Open Router' });
     await connections.getByRole('button', { name: 'Save task route' }).click();
-    await connections.getByText('Task route saved.', { exact: true }).waitFor();
+    await connections.getByText('Task route saved for all books.', { exact: true }).waitFor();
     await page.reload();
+    await connections.getByLabel('Task', { exact: true }).selectOption('write');
     await until(async () => !!(await connections.getByLabel('Primary connection').inputValue()), 'saved writer connection');
+    await connections.getByLabel('Task', { exact: true }).selectOption('default');
+    await connections.getByLabel('Primary connection').selectOption({ label: 'Open Router' });
+    await connections.getByRole('button', { name: 'Save task route' }).click();
+    await connections.getByText('Task route saved for all books.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Library', exact: true }).click();
+    await newBook.click();
+    await setup.getByText('Open Router · fixture-editor', { exact: true }).waitFor();
+    await setup.getByLabel('Title', { exact: true }).fill('Shared model test');
+    await setup.getByRole('button', { name: 'Create book' }).click();
+    await page.waitForURL('**/#/build');
+    const shared = (await api('/providers')).assigned;
+    if (!shared.default || shared.write?.primary !== shared.default.primary || (await api('/project')).book.provider_routes)
+      throw new Error('New books should use shared routes without copying them into the manuscript');
+    delete process.env.QUILLGON_OFFLINE;
+    await page.getByPlaceholder(/harbourmaster drowns/).fill('A letter arrives from tomorrow.');
+    await page.getByRole('button', { name: 'Show me ideas', exact: true }).click();
+    await page.locator('article.idea').filter({ hasText: 'A library card arrives from tomorrow.' }).first().waitFor();
+    if (ideaCalls !== 4) throw new Error('Ideas did not use the saved connection for all four personas');
+    process.env.QUILLGON_OFFLINE = '1';
+    await page.getByRole('button', { name: 'Library', exact: true }).click();
+    const books = page.getByRole('region', { name: 'Library', exact: true });
+    await books.getByLabel('Book', { exact: true }).selectOption(proj.book.book_id);
+    await books.getByRole('button', { name: 'Open selected book' }).click();
+    await page.getByRole('heading', { name: 'The Glasshouse', exact: true }).waitFor();
+    if ((await api('/providers')).assigned.default.primary !== shared.default.primary) throw new Error('Reopened book lost its shared connection');
+    step('shared models: generated Ideas in a new book and kept the same connection in an existing book');
     step('provider connections: stored a device credential, discovered a local model, and reopened the writer route');
-  } finally { modelServer.close(); }
+  } finally { process.env.QUILLGON_OFFLINE = '1'; modelServer.close(); }
   await page.getByRole('button', { name: 'Library', exact: true }).click();
   const shelf = page.getByRole('region', { name: 'Library', exact: true });
   await shelf.getByLabel('Book', { exact: true }).selectOption(proj.book.book_id);

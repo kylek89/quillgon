@@ -26,7 +26,7 @@ describe('OpenAI Responses', () => {
   });
   it('fails before requesting when no key is configured', async () => {
     vi.stubEnv('OPENAI_API_KEY', '');
-    await expect(new OpenAIBackend().call(request)).rejects.toThrow('Set OPENAI_API_KEY');
+    await expect(new OpenAIBackend().call(request)).rejects.toThrow(/Default for all books.*OPENAI_API_KEY/);
     expect(mocks.create).not.toHaveBeenCalled();
   });
   it('keeps arbitrary-key records in prompt-validated JSON mode', async () => {

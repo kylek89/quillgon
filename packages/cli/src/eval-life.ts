@@ -54,7 +54,7 @@ export async function runLifeEvals(opts: LifeRunOptions): Promise<{ dir: string;
         offline: opts.models === 'offline',
         codex: opts.models === 'codex',
       });
-      const engine = new Engine(store, opts.models === 'offline' ? new OfflineSuite() : createSuite(store));
+      const engine = new Engine(store, opts.models === 'offline' ? new OfflineSuite() : createSuite(store, { useDeviceModels: false }));
       const metrics = await runLifeEval(engine, life, { sessions, turns, progress: (l) => say(`  ${l}`) });
       results.push({ id: life.id, error: null, metrics });
       store.close();

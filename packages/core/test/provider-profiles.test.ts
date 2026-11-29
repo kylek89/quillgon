@@ -2,8 +2,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { expect,it } from 'vitest';
-import { ProviderProfiles } from '../src/provider-profiles.js';
+import { expect,it,vi } from 'vitest';
+import { Book } from '../src/schemas/index.js';
+import { hashValue } from '../src/util.js';
+import { effectiveModels, ProviderProfiles } from '../src/provider-profiles.js';
 
 const connection = { name:'Recipe editor',provider:'openai-compatible',endpoint:'http://localhost:1234/v1',model:'local' };
 
@@ -42,4 +44,27 @@ it('reconnects a legacy passphrase profile in place by saving its provider key o
     expect(fixed).toMatchObject({id,model:connection.model,hasKey:true,needsKey:false});
     expect(profiles.resolve(id).key).toBe('replacement-fixture');
   } finally { profiles.close(); }
+});
+
+it('applies saved tiers and task routes to older and new books without changing either manuscript', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'quillgon-model-defaults-'));
+  vi.stubEnv('QUILLGON_BOOK_HOME', home);
+  const device = new ProviderProfiles(home, 'local');
+  try {
+    const profile = device.save(connection);
+    const older = Book.parse({ title: 'First book', models: { frontier: { provider: 'offline', model: 'offline' } } });
+    const newer = Book.parse({ title: 'Second book' });
+    expect(effectiveModels(older).models).toEqual(older.models);
+    const defaults = {
+      models: { mid: { provider: 'codex' as const, model: 'editor' } },
+      agents: { reader: 'mid' as const },
+      provider_routes: { default: { primary: profile.id } },
+    };
+    expect(device.saveSharedModels(defaults, hashValue(null))).toBe(true);
+    for (const book of [older, newer]) expect(effectiveModels(book)).toEqual(defaults);
+    expect(device.saveSharedModels({ models: {}, agents: {} }, hashValue(null))).toBe(false);
+    expect(device.sharedModels()).toEqual(defaults);
+    expect(older.models.frontier?.provider).toBe('offline');
+    expect(newer.provider_routes).toBeUndefined();
+  } finally { device.close(); vi.unstubAllEnvs(); }
 });

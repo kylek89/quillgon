@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { traceCall, type AgentSuite, type GraphStore } from '@quillgon/core';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { effectiveModels, traceCall, type AgentSuite, type Book, type GraphStore } from '@quillgon/core';
 import { ModelAdapter } from './adapter/structured.js';
 import { AnthropicBackend } from './adapter/anthropic.js';
 import { OpenAICompatibleBackend } from './adapter/openai.js';
@@ -15,6 +16,8 @@ import { onTaskRoute } from './adapter/route.js';
 const taskNames = new Set<string>(routingTasks);
 
 export interface CreateOptions {
+  /** Evaluation commands specify their own model set for reproducible comparisons. */
+  useDeviceModels?: boolean;
   /** Record every model response to this directory (for building test fixtures). */
   record?: string;
   /** Answer only from recordings in this directory. */
@@ -24,8 +27,9 @@ export interface CreateOptions {
 
 export function suiteMode(store: GraphStore): 'offline' | 'live' {
   if (process.env.QUILLGON_OFFLINE === '1') return 'offline';
-  if (Object.keys(store.book.provider_routes ?? {}).length) return 'live';
-  return store.book.models.frontier?.provider === 'offline' ? 'offline' : 'live';
+  const settings = effectiveModels(store.book);
+  if (Object.keys(settings.provider_routes ?? {}).length) return 'live';
+  return settings.models.frontier?.provider === 'offline' ? 'offline' : 'live';
 }
 
 /**
@@ -44,22 +48,25 @@ export function createSuite(store: GraphStore, opts: CreateOptions = {}): AgentS
     anthropic: wrap(new AnthropicBackend()),
     'openai-compatible': wrap(new OpenAICompatibleBackend()),
   };
-  const adapter = new ModelAdapter(backends, () => store.book, (u) => {
+  const callBook = new AsyncLocalStorage<Book>();
+  const book = () => callBook.getStore() ?? store.book;
+  const adapter = new ModelAdapter(backends, book, (u) => {
     store.appendReport('costs.jsonl', JSON.stringify(u));
     opts.onUsage?.(u);
   });
-  const live = new ModelSuite(adapter, { projectDir: store.dir, book: () => store.book, intent: () => store.project.intent });
+  const live = new ModelSuite(adapter, { projectDir: store.dir, book, intent: () => store.project.intent });
   return new Proxy(new OfflineSuite(), {
     get(suite, key, receiver) {
       const member = Reflect.get(suite, key, receiver);
       if (typeof key !== 'string' || typeof member !== 'function' || !taskNames.has(key)) return member;
       return (...args: unknown[]) => {
-        const route = store.book.provider_routes?.[key] ?? store.book.provider_routes?.default;
-        const offline = process.env.QUILLGON_OFFLINE === '1' || (!route && store.book.models.frontier?.provider === 'offline');
+        const settings = opts.useDeviceModels === false ? store.book : effectiveModels(store.book);
+        const route = settings.provider_routes?.[key] ?? settings.provider_routes?.default;
+        const offline = process.env.QUILLGON_OFFLINE === '1' || (!route && settings.models.frontier?.provider === 'offline');
         if (!opts.replay && offline) return traceCall({ agent: key, provider: 'offline', model: 'offline', task: key, request: args[0] },
           () => member.apply(suite, args));
         const call = () => Reflect.get(live, key).apply(live, args);
-        return route && !opts.replay ? onTaskRoute(key, route, call) : call();
+        return callBook.run({ ...store.book, ...settings }, () => route && !opts.replay ? onTaskRoute(key, route, call) : call());
       };
     },
   });

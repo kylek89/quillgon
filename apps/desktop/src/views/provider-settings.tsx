@@ -7,21 +7,29 @@ import { useUnsavedChanges } from '../lib/unsaved';
 
 interface Settings {
   profiles: PublicProfile[];
-  basis: string; tasks: string[]; assigned: Record<string, TaskRoute>;
+  shared: boolean; basis: string; tasks: string[]; assigned: Record<string, TaskRoute>;
 }
 type Probe = { at: string; outcome: string; models: string[]; endpoint: string | null; model: string | null };
-const kindLabels: Record<ConnectionKind,string> = { openai: 'OpenAI', anthropic: 'Anthropic', 'openai-compatible': 'OpenAI-compatible', codex: 'Codex subscription' };
+const openRouterEndpoint = 'https://openrouter.ai/api/v1';
+type ProviderChoice = ConnectionKind | 'openrouter';
+const kindLabels: Record<ProviderChoice,string> = { openrouter: 'Open Router', openai: 'OpenAI', anthropic: 'Anthropic', 'openai-compatible': 'OpenAI-compatible', codex: 'Codex subscription' };
 function Connection({ profile, done, cancel }: { profile?: PublicProfile; done: (id: string) => void; cancel: () => void }) {
-  const [name, setName] = useState(profile?.name ?? ''), [provider, setProvider] = useState<ConnectionKind>(profile?.provider ?? 'openai-compatible');
+  const originalProvider = profile?.provider === 'openai-compatible' && profile.endpoint === openRouterEndpoint ? 'openrouter' : profile?.provider ?? 'openai-compatible';
+  const [name, setName] = useState(profile?.name ?? ''), [provider, setProvider] = useState<ProviderChoice>(originalProvider);
   const [endpoint, setEndpoint] = useState(profile?.endpoint ?? ''), [model, setModel] = useState(profile?.model ?? '');
   const [inputRate, setInputRate] = useState(String(profile?.price_in ?? '')), [outputRate, setOutputRate] = useState(String(profile?.price_out ?? ''));
   const [key, setKey] = useState(''), [clear, setClear] = useState(false), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   useUnsavedChanges(Boolean(key || clear || name !== (profile?.name ?? '') || endpoint !== (profile?.endpoint ?? '') ||
-    model !== (profile?.model ?? '') || inputRate !== String(profile?.price_in ?? '') || outputRate !== String(profile?.price_out ?? '') || provider !== (profile?.provider ?? 'openai-compatible')), 'provider connection');
+    model !== (profile?.model ?? '') || inputRate !== String(profile?.price_in ?? '') || outputRate !== String(profile?.price_out ?? '') || provider !== originalProvider), 'provider connection');
+  function chooseProvider(choice: ProviderChoice) {
+    setProvider(choice);
+    setEndpoint(choice === 'openrouter' ? openRouterEndpoint : '');
+    if (!name || name === kindLabels[provider]) setName(kindLabels[choice]);
+  }
   async function save() {
     setBusy(true); setError('');
     try {
-      const out = await post<PublicProfile>('/providers', { id: profile?.id, basis: profile?.basis, name, provider, endpoint, model,
+      const out = await post<PublicProfile>('/providers', { id: profile?.id, basis: profile?.basis, name, provider: provider === 'openrouter' ? 'openai-compatible' : provider, endpoint, model,
         price_in: inputRate === '' ? null : Number(inputRate), price_out: outputRate === '' ? null : Number(outputRate),
         ...(clear || key ? { key: clear ? '' : key } : {}) });
       setKey(''); done(out.id);
@@ -29,9 +37,9 @@ function Connection({ profile, done, cancel }: { profile?: PublicProfile; done: 
   }
   return <fieldset className="stack" disabled={busy}><legend>{profile ? 'Edit connection' : 'New connection'}</legend>
     <Field label="Connection name"><input className="input" value={name} onChange={e => setName(e.target.value)} /></Field>
-    <Field label="Provider"><select className="select" value={provider} onChange={e => { setProvider(e.target.value as ConnectionKind); setEndpoint(''); }}>
+    <Field label="Provider"><select className="select" value={provider} onChange={e => chooseProvider(e.target.value as ProviderChoice)}>
       {Object.entries(kindLabels).map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select></Field>
-    {provider !== 'codex' && <Field label="Provider base URL" hint={provider === 'openai-compatible' ? 'Enter the endpoint for this connection.' : 'Leave blank for the provider’s standard endpoint.'}>
+    {provider !== 'codex' && provider !== 'openrouter' && <Field label="Provider base URL" hint={provider === 'openai-compatible' ? 'Enter the endpoint for this connection.' : 'Leave blank for the provider’s standard endpoint.'}>
       <input className="input" value={endpoint} onChange={e => setEndpoint(e.target.value)} /></Field>}
     <Field label="Connection model"><input className="input" value={model} onChange={e => setModel(e.target.value)} /></Field>
     {provider !== 'codex' && <details><summary>Token pricing</summary>
@@ -46,7 +54,7 @@ function Connection({ profile, done, cancel }: { profile?: PublicProfile; done: 
 }
 
 function Routes({ settings, reload }: { settings: Settings; reload: () => void }) {
-  const [task, setTask] = useState('write'), saved = settings.assigned[task];
+  const [task, setTask] = useState('default'), saved = settings.assigned[task];
   const [primary, setPrimary] = useState(saved?.primary ?? ''), [fallback, setFallback] = useState(saved?.fallback ?? '');
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false);
   const dirty = primary !== (saved?.primary ?? '') || fallback !== (saved?.fallback ?? '');
@@ -55,18 +63,18 @@ function Routes({ settings, reload }: { settings: Settings; reload: () => void }
   const options = settings.profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>);
   async function save() {
     setBusy(true); setError('');
-    try { await put('/providers/routes', { task, basis: settings.basis, value: primary ? { primary, ...(fallback ? { fallback } : {}) } : null }); setNotice('Task route saved.'); reload(); }
+    try { await put('/providers/routes', { task, basis: settings.basis, value: primary ? { primary, ...(fallback ? { fallback } : {}) } : null }); setNotice('Task route saved for all books.'); reload(); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   const missing = (id: string) => id && !settings.profiles.some(p => p.id === id) ? <option value={id}>Unavailable on this device · {id.slice(0, 8)}</option> : null;
-  return <fieldset className="stack" disabled={busy}><legend>Task routing for this book</legend>
+  return <fieldset className="stack" disabled={busy}><legend>Task routing for all books</legend>
     <Field label="Task"><select className="select" disabled={dirty} value={task} onChange={e => choose(e.target.value)}>
-      {settings.tasks.map(t => <option key={t} value={t}>{t === 'default' ? 'Book default' : t}</option>)}</select></Field>
+      {settings.tasks.map(t => <option key={t} value={t}>{t === 'default' ? 'Default for all books' : t}</option>)}</select></Field>
     <Field label="Primary connection"><select className="select" value={primary} onChange={e => { setPrimary(e.target.value); if (!e.target.value || e.target.value === fallback) setFallback(''); }}>
       <option value="">Inherit model settings</option>{missing(primary)}{options}</select></Field>
     <Field label="Fallback connection" hint="A temporary provider failure can send the same request once to the selected fallback."><select className="select" disabled={!primary} value={fallback} onChange={e => setFallback(e.target.value)}>
       <option value="">No fallback</option>{missing(fallback)}{settings.profiles.filter(p => p.id !== primary).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
-    <div className="btn-row"><Button disabled={!dirty} onClick={save}>Save task route</Button>{dirty && <Button onClick={() => choose(task)}>Discard routing edits</Button>}</div>
+    <div className="btn-row"><Button disabled={settings.shared && !dirty} onClick={save}>Save task route</Button>{dirty && <Button onClick={() => choose(task)}>Discard routing edits</Button>}</div>
     {error && <p role="alert">{error}</p>}<span role="status">{notice}</span>
   </fieldset>;
 }
@@ -85,7 +93,7 @@ export function ProviderSettings() {
       setSelected(id => [id,s.assigned.default?.primary].find(value => s.profiles.some(p => p.id===value)) ?? s.profiles[0]?.id ?? '');
     }, e => { if (live) setError(e.message); });
     return () => { live = false; };
-  }, [project?.dir, version]);
+  }, [project?.dir, project?.modelSettings.basis, version]);
   useEffect(() => {
     let live = true; setProbes([]);
     if (selected) get<Probe[]>('/providers/' + selected + '/probes').then(p => { if (live) setProbes(p); }, e => { if (live) setError(e.message); });
@@ -98,8 +106,10 @@ export function ProviderSettings() {
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <section className="card stack lg" aria-label="Provider connections"><h3>Provider connections</h3>
-    <p>Credentials and connection details stay on this device. Books and backups carry the selected connection IDs. Testing a connection requests the provider’s model list.</p>
+    <p>Save a connection once and use it across your library. The default applies to every writing task unless you choose a connection for that task.</p>
     {error && <p role="alert">{error}</p>}{settings && <>
+      {settings.shared && settings.assigned.default && <p><strong>Default for all books</strong>{' · '}
+        {settings.profiles.find(p => p.id === settings.assigned.default.primary)?.name ?? 'Unavailable connection'}</p>}
       {edit !== null ? <Connection key={edit} profile={settings.profiles.find(p => p.id === edit)}
         done={id => { setSelected(id); setEdit(null); setNotice('Connection saved.'); reload(); }} cancel={() => setEdit(null)} /> :
         <>{!!settings.profiles.length && <Field label="Saved connection"><select className="select" disabled={busy} value={selected} onChange={e => setSelected(e.target.value)}>

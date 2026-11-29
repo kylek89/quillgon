@@ -18,6 +18,7 @@ import {
   type GraphStore,
 } from '@quillgon/core';
 import { suiteMode } from '@quillgon/agents';
+import { modelConfiguration } from './providers.js';
 import { voiceStatus } from './dictation.js';
 
 export function excerpt(text: string, n = 220): string {
@@ -68,6 +69,7 @@ export async function projectSnapshot(engine: Engine) {
     dir: store.dir,
     materialNavigation: worldCatalog(store.dir).types.filter(t => t.sidebar).map(t => ({ id: t.id,title: t.title })),
     mode: suiteMode(store),
+    modelSettings: modelConfiguration(store),
     dictation: voiceStatus(p),
     book: p.book,
     intent: p.intent,

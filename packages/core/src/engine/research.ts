@@ -1,6 +1,7 @@
 import type { AgentSuite, ResearchContext, WebFact } from '../agents/contracts.js';
 import type { GraphStore } from '../store.js';
-import { DEFAULT_MODELS, isLifeBook, type CompTitle, type Evidence, type ModelTier, type ResearchGap, type ResearchRun, type ResearchSource } from '../schemas/index.js';
+import { DEFAULT_MODELS, isLifeBook, type CompTitle, type Evidence, type ModelConfig, type ResearchGap, type ResearchRun, type ResearchSource } from '../schemas/index.js';
+import { deviceProfiles, effectiveModels } from '../provider-profiles.js';
 import { DEFAULT_AGENT_TIERS } from '../schemas/index.js';
 import { catalogueDetails, checkQuote, mergeFindings, normaliseText, quoteInText, researchId, researchPlan, searchCatalogue, type CatalogueBook, type Fetch, type Findings, type Lookup } from '../research.js';
 import { timestamp } from '../util.js';
@@ -53,23 +54,30 @@ export class Research {
     return this.store.project;
   }
 
-  private tier(): ModelTier {
-    return this.p.book.agents.researcher ?? DEFAULT_AGENT_TIERS.researcher;
+  private researchModel(task: 'researchSearch' | 'researchComps'): ModelConfig | null {
+    const settings = effectiveModels(this.p.book);
+    const route = settings.provider_routes?.[task] ?? settings.provider_routes?.default;
+    if (route) {
+      const profile = deviceProfiles(device => device.list().find(p => p.id === route.primary));
+      return profile ? { provider: profile.provider, model: profile.model, price_in: profile.price_in ?? undefined, price_out: profile.price_out ?? undefined } : null;
+    }
+    const tier = settings.agents.researcher ?? DEFAULT_AGENT_TIERS.researcher;
+    return { ...DEFAULT_MODELS[tier], ...settings.models[tier] };
   }
 
-  /** Offline books, and offline research, never touch the network. */
   offline(): boolean {
-    if (process.env.QUILLGON_OFFLINE === '1') return true;
-    const t = this.tier();
-    return ({ ...DEFAULT_MODELS[t], ...(this.p.book.models[t] ?? {}) }).provider === 'offline';
+    return process.env.QUILLGON_OFFLINE === '1' || this.researchModel('researchSearch')?.provider === 'offline';
   }
 
-  /** Can the research tier search the web? Every provider except a generic compatible endpoint can. */
   canSearch(): { ok: boolean; reason: string } {
     if (this.offline()) return { ok: false, reason: 'Offline: nothing leaves this computer, so research reads only your own material.' };
-    const t = this.tier();
-    const provider = ({ ...DEFAULT_MODELS[t], ...(this.p.book.models[t] ?? {}) }).provider;
-    if (provider === 'openai-compatible') return { ok: false, reason: `The ${t} tier uses a generic endpoint that cannot search the web. Choose OpenAI, Anthropic or Codex for it in Settings → Models.` };
+    for (const task of ['researchSearch', 'researchComps'] as const) {
+      const config = this.researchModel(task);
+      if (!config) return { ok: false, reason: 'Select an available research connection in Settings → Models and cost.' };
+      if (config.provider === 'openai-compatible' || config.provider === 'offline') return {
+        ok: false, reason: 'The selected research connection cannot search the web. Choose OpenAI, Anthropic or Codex for research in Settings → Models and cost.',
+      };
+    }
     return { ok: true, reason: '' };
   }
 
@@ -92,8 +100,7 @@ export class Research {
   /** What a run will do, and a rough price: searches are billed per search, the rest by tokens. */
   estimate(depth: 'quick' | 'deep') {
     const plan = researchPlan(depth);
-    const t = this.tier();
-    const cfg = { ...DEFAULT_MODELS[t], ...(this.p.book.models[t] ?? {}) };
+    const cfg = this.researchModel('researchSearch') ?? { provider: 'offline', model: 'Connection unavailable' };
     const searches = plan.queries * plan.searchesPerQuery + Math.min(plan.comps, 6);
     // Search results are long: about 25k tokens in and 3k out per search call, plus the plan and the shelf.
     const tokensIn = plan.queries * 25_000 + 30_000 + 4_000;

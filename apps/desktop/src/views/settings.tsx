@@ -166,17 +166,17 @@ const AGENT_DEFAULT: Record<string, string> = { director: 'frontier',interviewer
 function ModelSettings() {
   const { project: p } = useApp();
   const save = useSaver();
-  const book = p!.book;
-  const [b, setB] = useState<Book>(book);
-  useEffect(() => setB(book), [book]);
+  const defaults = p!.modelSettings;
+  const [b, setB] = useState(defaults);
+  useEffect(() => setB(defaults), [defaults]);
   const tier = (t: (typeof TIERS)[number]) => ({ ...DEFAULT_MODELS[t], ...(b.models[t] ?? {}) });
   const setTier = (t: (typeof TIERS)[number], patch: object) => setB({ ...b, models: { ...b.models, [t]: { ...tier(t), ...patch } } });
   const offline = tier('frontier').provider === 'offline';
   return (
     <div className="stack lg">
-      <div className="card stack">
+      <details className="card stack" open={!b.provider_routes?.default}>
+        <summary>Model tiers for all books</summary>
         <div className="row">
-          <h3 className="grow">Models by tier</h3>
           <Segmented
             value={offline ? 'offline' : TIERS.every((t) => tier(t).provider === 'codex') ? 'codex' : TIERS.every((t) => tier(t).provider === 'openai') ? 'live' : 'custom'}
             options={[
@@ -190,7 +190,7 @@ function ModelSettings() {
             }}
           />
         </div>
-        <p className="muted">OpenAI Responses API is the default. Set OPENAI_API_KEY before launching Quillgon; API usage is billed separately from ChatGPT. For Codex subscription, run <code>codex login</code> and sign in with ChatGPT on this computer. Plan limits and model access apply. A blank Codex model uses your account default. Subscription token counts are logged; $0 means no API charge, not unlimited use.</p>
+        <p className="muted">Tasks use these tiers when no connection is assigned to the task or to the shared default. For direct OpenAI access, set OPENAI_API_KEY before launching Quillgon. For Codex subscription, sign in with <code>codex login</code>.</p>
         {offline && <div className="banner warning" style={{ marginBottom: 0 }}><Cpu /><div className="banner-body"><span className="banner-title">Offline models</span><span>Placeholder output for trying the app. No API calls, no cost.</span></div></div>}
         {!offline &&
           TIERS.map((t) => {
@@ -255,11 +255,11 @@ function ModelSettings() {
           </>
         )}
         <div>
-          <Button variant="primary" icon={<Check />} onClick={() => save(() => put('/book', { book: b }))}>
+          <Button variant="primary" icon={<Check />} onClick={() => save(() => put('/providers/models', { basis: b.basis, models: b.models, agents: b.agents }), 'Model tiers saved for all books.')}>
             Save models
           </Button>
         </div>
-      </div>
+      </details>
       <div className="card">
         <div className="card-head">
           <h3>Cost</h3>

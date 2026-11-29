@@ -168,6 +168,7 @@ export interface Snapshot {
   /** Counts for the sidebar; the Research view loads the library itself. */
   research: { comps: number; evidence: number; open_gaps: number };
   mode: 'offline' | 'live';
+  modelSettings: Pick<Book, 'models' | 'agents' | 'provider_routes'> & { basis: string };
   dictation: DictationStatus;
   book: Book;
   intent: Intent;

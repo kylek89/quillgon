@@ -97,7 +97,7 @@ export async function runEval(opts: RunOptions): Promise<{ dir: string; run: Eva
     const bookDir = path.join(dir, 'books', pr.id);
     try {
       const store = await initProject(bookDir, { title: pr.title, genre: pr.genre, target_words: pr.target_words ?? set.target_words, offline: opts.models === 'offline', codex: opts.models === 'codex' });
-      const engine = new Engine(store, createSuite(store, { record: opts.record && path.join(opts.record, pr.id), replay: opts.replay && path.join(opts.replay, pr.id) }));
+      const engine = new Engine(store, createSuite(store, { useDeviceModels: false, record: opts.record && path.join(opts.record, pr.id), replay: opts.replay && path.join(opts.replay, pr.id) }));
       const pl = engine.pipeline;
       await pl.approveIntent({ premise: pr.premise, tone: pr.tone, themes: pr.themes, ending_type: pr.ending_type, hard_rules: pr.hard_rules });
       say('  plot points');
@@ -208,7 +208,7 @@ export async function compareRuns(aDir: string, bDir: string, opts: { models: Mo
   const b = loadRun(bDir);
   const judgeBook = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ql-judge-')), 'judge');
   const store = await initProject(judgeBook, { title: 'Judge', offline: opts.models === 'offline', codex: opts.models === 'codex' });
-  const agents = createSuite(store);
+  const agents = createSuite(store, { useDeviceModels: false });
   const out: Comparison = { a: a.id, b: b.id, pairs: 0, b_wins: 0, a_wins: 0, ties: 0, b_win_rate: 0, elo: 0, by_role: {}, verdicts: [] };
   try {
     for (const bb of b.books) {

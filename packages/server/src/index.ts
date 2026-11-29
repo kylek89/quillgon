@@ -40,7 +40,7 @@ import { registerEditorialRoutes } from './editorial-routes.js';
 import { registerHistoryRoutes } from './history-routes.js';
 
 import { Activity, journalFor, registerActivityRoutes, type JobOptions, type JobWork } from './activity.js';
-import { registerProviderRoutes } from './providers.js';
+import { initializeModelDefaults, registerProviderRoutes, validateNewBookConnection } from './providers.js';
 import { registerEditRoutes } from './edit-review.js';
 import { registerSourceRoutes } from './sources.js';
 import { registerDirectorRoutes } from './director.js';
@@ -145,12 +145,14 @@ export class NovelServer {
     return engine;
   }
 
-  private async createBook(dir: string, options: InitOptions) {
+  private async createBook(dir: string, options: InitOptions, initializeModels: boolean, connection?: string) {
     this.assertIdle('create a book');
     this.creatingBook = true;
     try {
       const store = await initProject(dir, options);
-      store.close();
+      try {
+        if (initializeModels) initializeModelDefaults(store.book, connection);
+      } finally { store.close(); }
       this.open(dir);
       return { ok: true, dir };
     } finally {
@@ -374,6 +376,8 @@ export class NovelServer {
         const dir = path.resolve(expandHome(body.dir));
         const kind = ['novel', 'life-story', 'memoir', 'guide'].includes(body.kind) ? body.kind : 'novel';
         const g = body.guide && typeof body.guide === 'object' ? body.guide : {};
+        if (body.connection !== undefined && (body.offline || body.codex))
+          throw new HttpError(422, 'Choose one model connection for this book.');
         return server.createBook(dir, {
           title: body.title,
           genre: body.genre,
@@ -388,7 +392,7 @@ export class NovelServer {
             ...(typeof body.born === 'string' ? { born: body.born } : {}),
           },
           ...(kind === 'guide' ? { guide: GuideSettings.partial().parse(pick(g, ['preset', 'reader', 'promise', 'method', 'jurisdiction', 'as_of'])) } : {}),
-        });
+        }, body.initialize_models === true || body.connection !== undefined, body.connection === undefined ? undefined : validateNewBookConnection(body.connection));
       },
       true,
     );

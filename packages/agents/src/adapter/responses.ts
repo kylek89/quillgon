@@ -33,7 +33,7 @@ export class OpenAIBackend implements Backend {
     const variable = req.config.api_key_env || 'OPENAI_API_KEY';
     const baseURL = req.config.base_url || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
     const apiKey = credentialFor(req, baseURL, 'OPENAI');
-    if (!apiKey) throw new Error(`Set ${variable} in the environment that launches Quillgon, then restart. Or select Codex subscription in Settings → Models.`);
+    if (!apiKey) throw new Error(`Quillgon is using OpenAI without an API key. In Settings → Models and cost, select Default for all books under Task routing, choose a saved connection and save the route. For the OpenAI environment option, set ${variable} before launching Quillgon.`);
     const key = `${baseURL}|${variable}|${apiKey.length}:${apiKey.slice(-6)}`;
     let client = req.connection ? new OpenAI({ apiKey, baseURL, maxRetries: 0 }) : this.clients.get(key);
     if (!client) this.clients.set(key, (client = new OpenAI({ apiKey, baseURL })));

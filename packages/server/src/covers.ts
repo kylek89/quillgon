@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { artworkCatalog, artworkBytes, storeArtwork, sceneOrder, type Project } from '@quillgon/core';
+import { effectiveModels, artworkCatalog, artworkBytes, storeArtwork, sceneOrder, type Project } from '@quillgon/core';
 
 export const COVER_MODEL = 'gpt-image-2.5-sunburst';
 export const CoverOptions = z.object({
@@ -22,9 +22,10 @@ export interface Cover {
 }
 
 export function coverAvailability(p: Project): { ready: boolean; reason?: string } {
-  if (process.env.QUILLGON_OFFLINE === '1' || p.book.models.frontier?.provider === 'offline')
+  const frontier = effectiveModels(p.book).models.frontier;
+  if (process.env.QUILLGON_OFFLINE === '1' || frontier?.provider === 'offline')
     return { ready: false, reason: 'Cover generation needs live models. Switch off offline mode in Settings → Models.' };
-  const env = p.book.models.frontier?.provider === 'openai' ? p.book.models.frontier.api_key_env || 'OPENAI_API_KEY' : 'OPENAI_API_KEY';
+  const env = frontier?.provider === 'openai' ? frontier.api_key_env || 'OPENAI_API_KEY' : 'OPENAI_API_KEY';
   return process.env[env] ? { ready: true } : { ready: false, reason: `Set ${env} in the environment that launches Quillgon, then restart. Covers use the OpenAI API and are billed separately from a Codex subscription.` };
 }
 
@@ -95,7 +96,7 @@ export function coverImage(dir: string, id: string): Buffer {
 export async function generateArtworkImage(p: Project, prompt: string, progress: (stage: string, detail?: string) => void, request: typeof fetch = fetch, size = '1600x2560') {
   const available = coverAvailability(p);
   if (!available.ready) throw new Error(available.reason);
-  const config = p.book.models.frontier;
+  const config = effectiveModels(p.book).models.frontier;
   const env = config?.provider === 'openai' ? config.api_key_env || 'OPENAI_API_KEY' : 'OPENAI_API_KEY';
   const base = ((config?.provider === 'openai' ? config.base_url : undefined) || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
   progress('generating', 'Creating your artwork. This can take a few minutes.');
