@@ -15,6 +15,7 @@ export * from './encounters.js';
 export * from './edition.js';
 export * from './chronology.js';
 export * from './library.js';
+export * from './portable.js';
 export * from './character-fields.js';
 export * from './character-profiles.js';
 export * from './scope.js';

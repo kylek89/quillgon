@@ -21,7 +21,7 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 
 - [x] QG-EP-003. Assign stable book IDs, register and relocate folders, order and fork books, recover trash, and preview series membership changes.
 - [ ] QG-EP-005. Pin approved text and placement to immutable revisions and preserve original/import/copy identity through edits, renames, archive, and restore.
-- [ ] QG-EP-004. Snapshot and restore books and series with checksums, retention, diagnostics, and crash recovery. Repair a historical citation while keeping the later draft.
+- [x] QG-EP-004. Snapshot and restore books and series with checksums, retention, diagnostics, and crash recovery. Repair a historical citation while keeping the later draft.
 - [ ] QG-EP-006. Persist runs, individual calls, partial progress and retry state. Recover after restart and announce completion across views.
 - [ ] QG-EP-007. Configure device credentials, provider profiles, probes and task-specific routes, with bounded fallback and portable book references.
 
@@ -74,6 +74,8 @@ The fork develops on `fork/implementation` and promotes verified commits to `sta
 GitHub confirmed `stable` as the fork's default branch. The six-commit integration at `f8f93e2` was promoted after [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46222193806) passed.
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
+
+- Batch C, recovery. Docker passed 327 offline tests, both type checks and zero-warning lint. Chromium created a named point, downloaded its archive and checked integrity. A fresh library resumed an interrupted two-volume import with the same identities, sources, cover files, approved text, working text and history receipts. The recovery drill repaired a damaged immutable passage while keeping the later working draft. Automatic daily points retain the latest five per book. Named points remain available.
 
 - Batch E, story time and character evolution. The novel timeline accepts scene and event ranges, off-page occurrences, first reader disclosure, and a separate learning scene for each character. A cited event retained its approved passage during a rewrite. A Day 4 flashback after a Day 10 chapter drew on the approved Day 2 handoff. Docker passed 326 offline tests and Chromium verified that the off-page event first appeared in the reader view at its disclosure.
 

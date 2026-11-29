@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { GraphStore } from './store.js';
 import { fromYaml, hashValue } from './util.js';
 import { Book } from './schemas/index.js';
+import { ArchiveConflict, resumeArchives, type PortableManifest } from './portable.js';
 
 interface ShelfBook {
   id: string; dir: string; title: string; kind: string; shelf: number; trashed: number;
@@ -38,6 +39,7 @@ export class BookLibrary {
       );
       CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY, at TEXT NOT NULL, action TEXT NOT NULL, subject TEXT NOT NULL);
     `);
+    if (fs.existsSync(path.join(home, 'Books', 'Restored'))) resumeArchives(this);
   }
 
   close() { this.db.close(); }
@@ -53,6 +55,37 @@ export class BookLibrary {
     return book;
   }
   private series(): Series[] { return this.db.prepare('SELECT * FROM series ORDER BY title, id').all() as Series[]; }
+  historyFor(ids: string[]) {
+    const subjects = new Set(ids);
+    return (this.db.prepare('SELECT at, action, subject FROM events ORDER BY seq').all() as LibraryEvent[]).filter(e => subjects.has(e.subject));
+  }
+  checkRestore(manifest: PortableManifest) {
+    const existing = new Set(this.books().map(b => b.id));
+    if (manifest.books.some(b => existing.has(b.id))) throw new ArchiveConflict('This library already has a book from this archive. Use file recovery to repair its saved revisions.');
+    if (this.series().some(s => s.id === manifest.series?.id)) throw new ArchiveConflict('This series already exists in the library.');
+  }
+  attachRestore(folder: string, manifest: PortableManifest) {
+    this.db.transaction(() => {
+      const existing = new Map(this.books().map(b => [b.id, b.dir]));
+      if (manifest.books.every(b => existing.get(b.id) === fs.realpathSync(path.join(folder, b.id)))) return;
+      this.checkRestore(manifest);
+      const series = manifest.series;
+      if (series) this.db.prepare('INSERT INTO series(id, title, archived) VALUES (?, ?, ?)').run(series.id, series.title, Number(series.archived));
+      for (const [position, book] of manifest.books.entries()) {
+        const store = GraphStore.open(path.join(folder, book.id), { noIndex: true });
+        try {
+          if (store.book.book_id !== book.id) throw new Error('Restored book identity changed.');
+          this.register(store);
+        } finally { store.close(); }
+        if (series) this.db.prepare('UPDATE books SET series = ?, position = ? WHERE id = ?').run(series.id, position, book.id);
+      }
+      const record = this.db.prepare('INSERT INTO events(at, action, subject) VALUES (?, ?, ?)');
+      const subjects = new Set(manifest.books.map(b => b.id));
+      if (series) subjects.add(series.id);
+      for (const e of manifest.history) if (subjects.has(e.subject)) record.run(e.at, e.action, e.subject);
+      this.event('Restored archive', series?.id ?? manifest.books[0].id);
+    }).immediate();
+  }
   view() {
     return {
       books: this.books().map(b => ({ ...b, missing: !exists(b.dir) })),

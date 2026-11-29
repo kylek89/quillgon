@@ -3,6 +3,7 @@ import type { LibraryView, SeriesChange } from '@quillgon/core';
 import { Button, Field } from '../components/ui';
 import { get, post } from '../lib/api';
 import { useApp } from '../lib/app';
+import { BackupPanel, RestoreArchive } from './backups';
 
 export function LibraryPanel() {
   const { refresh, go } = useApp();
@@ -70,6 +71,8 @@ export function LibraryPanel() {
           <div><Button onClick={() => act(() => change('series/apply', preview, 'Series membership saved.'))}>Apply membership change</Button></div></div>}
       </section>}
     </fieldset>}
+    {!trash && book && !book.missing && <BackupPanel key={book.id + membership} book={book.id} series={book.series} />}
+    <RestoreArchive restored={load} />
     <details><summary>Manage series</summary><div className="stack">
       <Field label="New series title"><input className="input" value={seriesTitle} onChange={e => setSeriesTitle(e.target.value)} /></Field>
       <div><Button disabled={busy || !seriesTitle.trim()} onClick={() => act(async () => { await change('series', { title: seriesTitle }, 'Series created.'); setSeriesTitle(''); })}>Create series</Button></div>

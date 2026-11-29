@@ -20,6 +20,7 @@ import { projectSnapshot, sceneDetail } from './snapshot.js';
 import { registerEncounterRoutes } from './encounters.js';
 import { registerEditionRoutes } from './edition.js';
 import { registerChronologyRoutes } from './chronology.js';
+import { registerArchiveRoutes, automaticPoint } from './archives.js';
 import { registerLibraryRoutes, withLibrary } from './library.js';
 import { registerCharacterProfileRoutes } from './character-profiles.js';
 import { coverAvailability, coverImage, CoverOptions, generateCover, listCovers } from './covers.js';
@@ -134,6 +135,10 @@ export class NovelServer {
     store.on((e) => {
       this.quietUntil = Date.now() + 800;
       this.broadcast('store', e);
+      if (e.type === 'committed' && store.book.book_id) {
+        try { automaticPoint(bookHome(), store.book.book_id); }
+        catch (error) { this.broadcast('backup-error', { message: (error as Error).message }); }
+      }
     });
     this.watch(abs);
     rememberRecent(abs, store.book.title, store.book.kind);
@@ -295,7 +300,7 @@ export class NovelServer {
       const m = url.pathname.match(r.pattern);
       if (!m) continue;
       try {
-        const body = req.method === 'GET' ? {} : await readBody(req);
+        const body = req.method === 'GET' ? {} : await readBody(req, url.pathname === '/api/library/archives/restore');
         if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'request body must be a JSON object');
         if (!r.open && !this.engine) throw new HttpError(409, 'no project is open');
         const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
@@ -353,6 +358,7 @@ export class NovelServer {
     registerEncounterRoutes(r);
     registerEditionRoutes(r);
     registerChronologyRoutes(r);
+    registerArchiveRoutes(r, bookHome);
     registerLibraryRoutes(r, bookHome, expandHome);
     registerCharacterProfileRoutes(r);
 
@@ -447,7 +453,7 @@ function send(res: http.ServerResponse, status: number, body: unknown) {
   res.end(JSON.stringify(body));
 }
 
-function readBody(req: http.IncomingMessage): Promise<any> {
+function readBody(req: http.IncomingMessage, archive = false): Promise<any> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -460,15 +466,16 @@ function readBody(req: http.IncomingMessage): Promise<any> {
     };
     req.on('data', (c: Buffer) => {
       size += c.length;
-      if (size > MAX_BODY) fail(new HttpError(413, 'request body too large'));
+      if (size > (archive ? 256 * 1024 * 1024 : MAX_BODY)) fail(new HttpError(413, 'request body too large'));
       else if (!failed) chunks.push(c);
     });
     req.on('end', () => {
       if (failed) return;
+      const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+      if (archive && type === 'application/gzip') return resolve(Buffer.concat(chunks));
       const data = Buffer.concat(chunks).toString('utf8');
       if (!data) return resolve({});
       // JSON only: a cross-site form or text/plain "simple request" never reaches a handler.
-      const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
       if (type !== 'application/json') return fail(new HttpError(415, 'request body must be application/json'));
       try {
         resolve(JSON.parse(data));

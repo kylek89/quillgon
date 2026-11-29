@@ -15,6 +15,23 @@ export const coverImageUrl = (id: string, download = false) => `${BASE}/api/cove
 /** A kept interview recording; <audio> cannot send headers either. */
 export const audioUrl = (session: string, file: string) => `${BASE}/api/sessions/${encodeURIComponent(session)}/audio/${encodeURIComponent(file)}?token=${encodeURIComponent(TOKEN)}`;
 
+export async function downloadBookFile(path: string, filename: string) {
+  const res = await fetch(BASE + '/api' + path, { headers: { 'x-quillgon-token': TOKEN } });
+  if (!res.ok) throw new Error((await res.json()).error ?? 'Download failed.');
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement('a');
+  link.href = url; link.download = filename; link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function uploadArchive(file: File) {
+  const res = await fetch(BASE + '/api/library/archives/restore', { method: 'POST',
+    headers: { 'x-quillgon-token': TOKEN, 'content-type': 'application/gzip' }, body: file });
+  const result = await res.json();
+  if (!res.ok) throw new Error(result.error ?? 'Restore failed.');
+  return result as { books: string[] };
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string, public data?: any) {
     super(message);

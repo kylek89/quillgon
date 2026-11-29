@@ -265,6 +265,17 @@ try {
   await shelf.getByRole('button', { name: 'Preview membership change' }).click();
   await shelf.getByRole('button', { name: 'Apply membership change' }).click();
   await shelf.getByText('Series membership saved.', { exact: true }).waitFor();
+  await shelf.getByText('Backups and recovery', { exact: true }).click();
+  await shelf.getByLabel('Restore point name').fill('Browser recovery copy');
+  await shelf.getByRole('button', { name: 'Create restore point' }).click();
+  await shelf.getByText('Restore point saved.', { exact: true }).waitFor();
+  const downloading = page.waitForEvent('download');
+  await shelf.getByRole('button', { name: 'Download portable archive' }).click();
+  const savedArchive = await downloading;
+  if (!savedArchive.suggestedFilename().endsWith('.qga')) throw new Error('Portable download missing');
+  await shelf.getByRole('button', { name: 'Check book integrity' }).click();
+  await shelf.getByText(/0 damaged revisions/).waitFor();
+  step('portable archive: created, downloaded and checked the current book');
   await shelf.getByText('Fork this book', { exact: true }).click();
   await shelf.getByLabel('New fork title').fill('The independent volume');
   await shelf.getByRole('button', { name: 'Create fork' }).click();
