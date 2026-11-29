@@ -93,6 +93,7 @@ export function EngagementChart({
             cy={y(p.value)}
             r={4}
             tabIndex={0}
+            role="button" aria-label={p.id + ' · ' + p.label + ' · ' + p.value + ' of 5'} aria-pressed={selected === p.id}
             onMouseEnter={() => setHover(i)}
             onMouseLeave={() => setHover(null)}
             onFocus={() => setHover(i)}

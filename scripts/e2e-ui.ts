@@ -440,6 +440,23 @@ try {
   await page.getByRole('button',{ name: 'Read cited material' }).click();
   await page.getByRole('region',{ name: 'Saved source' }).locator('mark').waitFor();
   step('book materials: created a numeric field, reviewed a sidebar change and reopened the cited entry');
+  await page.getByRole('button',{ name: 'Find anything',exact: true }).click();
+  await page.getByLabel('Search this book',{ exact: true }).fill('Lantern guild');
+  await page.getByLabel('Result type').selectOption('material');
+  const hit = page.getByRole('region',{ name: 'Lantern guild' });
+  await hit.getByRole('button',{ name: 'Open material' }).click();
+  await page.getByLabel('Entry title').waitFor();
+  await page.goBack(); await hit.waitFor();
+  await until(() => hit.getByRole('button',{ name: 'Open material' }).evaluate(el => el === document.activeElement),'search result focus');
+  if (await page.getByLabel('Result type').inputValue() !== 'material') throw new Error('Back lost the result type.');
+  await page.getByRole('button',{ name: 'Reader report',exact: true }).click();
+  const point = page.locator('circle.pt').first();await point.click();
+  const readerReport = await page.getByLabel('Report',{ exact: true }).inputValue().catch(() => '');
+  await page.getByRole('button',{ name: 'Open scene',exact: true }).click();await page.getByRole('button',{ name: 'Passage notes',exact: true }).waitFor();
+  await page.goBack();await page.getByRole('button',{ name: 'Open scene',exact: true }).waitFor();
+  if (await point.getAttribute('aria-pressed') !== 'true') throw new Error('Back lost the selected reader chart point.');
+  if (readerReport && await page.getByLabel('Report',{ exact: true }).inputValue() !== readerReport) throw new Error('Back lost the assessed report.');
+  step('universal search: restored the filtered material result, focus and selected reader chart point');
   const modelServer = http.createServer((req, res) => {
     res.writeHead(req.url === '/v1/models' && req.headers.authorization === 'Bearer fixture-browser-key' ? 200 : 400, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ data: [{ id: 'fixture-editor' }] }));

@@ -83,7 +83,12 @@ export function LibraryPanel() {
 }
 
 export function LibraryPage() {
-  return <main className="page"><div className="page-inner"><div className="page-head"><h1>Library</h1></div><LibraryPanel /></div></main>;
+  const { route } = useApp(), [data,setData] = useState<LibraryView | null>(null),[error,setError] = useState('');
+  useEffect(() => { if (route.id) get<LibraryView>('/library').then(setData,e => setError(e.message)); },[route.id]);
+  const series = data?.series.find(s => s.id === route.id);
+  return <main className="page"><div className="page-inner"><div className="page-head"><h1>Library</h1></div>
+    {series && <section className="card stack"><h2>{series.title}</h2>{data?.books.filter(b => b.series === series.id && !b.trashed).sort((a,b) => a.position-b.position).map(b => <p key={b.id}>{b.position+1}. {b.title}</p>)}</section>}
+    {error && <p role="alert">{error}</p>}<LibraryPanel /></div></main>;
 }
 
 export function WelcomeLibrary() {

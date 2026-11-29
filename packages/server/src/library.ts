@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { BookLibrary } from '@quillgon/core';
+import { BookLibrary,findInBook,SearchGroup } from '@quillgon/core';
 import type { Handler, RegisterRoute } from './routes.js';
 
 export function withLibrary<T>(home: string, work: (library: BookLibrary) => T): T {
@@ -8,6 +8,7 @@ export function withLibrary<T>(home: string, work: (library: BookLibrary) => T):
 }
 
 export function registerLibraryRoutes(route: RegisterRoute, home: () => string, expand: (p: string) => string) {
+  route('GET','/api/find',({ engine,query }) => findInBook(engine.store,query.get('q') ?? '',SearchGroup.parse(query.get('group') || 'all'),withLibrary(home(),lib => lib.view().series)));
   const handle = (method: string, url: string, fn: (library: BookLibrary, ctx: Parameters<Handler>[0]) => unknown) =>
     route(method, '/api/library' + url, ctx => withLibrary(home(), library => fn(library, ctx)), true);
   handle('GET', '', library => library.view());

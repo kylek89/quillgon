@@ -13,8 +13,9 @@ import { flatten, rebuild, type Row } from '../lib/outline';
 import { EncounterPanel } from './encounters';
 
 export function Outline() {
-  const { project: p, go, toast, refresh, markSaved } = useApp();
+  const { project: p, route, go, toast, refresh, markSaved } = useApp();
   const [rows, setRows] = useState<Row[]>([]);
+  useEffect(() => { if (route.id && rows.length) document.getElementById('chapter-' + route.id)?.focus(); },[route.id,rows.length]);
   const [selected, setSelected] = useState<string | null>(null);
   const structure = p?.structure;
   useEffect(() => {
@@ -123,7 +124,7 @@ export function Outline() {
                   <HeaderRow key={r.key} id={r.key}>
                     <div className="outline-chapter" style={{ borderBottomLeftRadius: empty ? undefined : 0, borderBottomRightRadius: empty ? undefined : 0, marginBottom: empty ? 12 : 0, boxShadow: 'none', border: '1px solid var(--border)', borderBottom: empty ? undefined : 0 }}>
                       <div className="outline-chapter-head" style={{ borderBottom: empty ? 0 : undefined }}>
-                        <h3>{c.title || c.id}</h3>
+                        <h3 id={'chapter-' + c.id} tabIndex={-1}>{c.title || c.id}</h3>
                         <span className="summary grow">{c.summary}</span>
                         <span className="faint num">{words(c.scenes).toLocaleString('en')} w</span>
                         <Button size="sm" variant="ghost" iconOnly icon={<Plus />} tip="Add a scene to this chapter" onClick={() => addScene(c.id)} />

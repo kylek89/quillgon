@@ -4,7 +4,8 @@ import type { Job, Snapshot } from './types';
 import { allowUnload, describeUnsaved, flushUnsaved, installUnloadGuard, unsavedChanges } from './unsaved';
 import { useConfirm } from '../components/confirm';
 
-export type View = 'dashboard' | 'build' | 'outline' | 'scene' | 'ripple' | 'threads' | 'characters' | 'reader' | 'covers' | 'history' | 'settings' | 'sessions' | 'timeline' | 'notebook' | 'share' | 'revision' | 'research' | 'library' | 'reading' | 'evidence' | 'activity' | 'edits' | 'director' | 'world';
+import { saveOrigin,restoreOrigin } from './navigation-state';
+export type View = 'dashboard' | 'build' | 'outline' | 'scene' | 'ripple' | 'threads' | 'characters' | 'reader' | 'covers' | 'history' | 'settings' | 'sessions' | 'timeline' | 'notebook' | 'share' | 'revision' | 'research' | 'library' | 'reading' | 'evidence' | 'activity' | 'edits' | 'director' | 'world' | 'find';
 export interface Route {
   view: View;
   id?: string;
@@ -67,6 +68,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [openDir, setOpenDir] = useState<string | null>(null);
   const [route, setRoute] = useState<Route>(parseHash);
+  useEffect(() => restoreOrigin(),[route.view,route.id]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [savedAt, setSavedAt] = useState<number | null>(null);
@@ -196,6 +198,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const hash = `#/${next.view}${next.id ? `/${encodeURIComponent(next.id)}` : ''}`;
       if (hash === location.hash) return;
       const navigate = () => {
+        saveOrigin();
         navApproved.current = true;
         location.hash = hash;
       };

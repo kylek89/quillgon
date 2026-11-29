@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { WorldMaterials } from './views/world-materials';
+import { FindBook } from './views/find-book';
 import { AppProvider, useApp } from './lib/app';
 import { DialogsProvider } from './components/confirm';
 import { CommandPalette, Sidebar, StatusBar, Toasts, TopBar, useRail, useShortcuts } from './components/shell';
@@ -91,6 +92,8 @@ function Shell() {
         return <DirectorChat key={project.dir} at={route.id} />;
       case 'world':
         return <WorldMaterials key={project.dir + (route.id ?? '')} initial={route.id} />;
+      case 'find':
+        return <FindBook key={project.dir + (route.id ?? '')} initial={route.id} />;
       case 'notebook':
         return project.life ? <NotebookView /> : <Dashboard />;
       case 'share':

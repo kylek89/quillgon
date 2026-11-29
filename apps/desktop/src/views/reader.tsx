@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Activity, AlertTriangle, CheckCircle2, CircleHelp, Eye, Moon, Telescope, Target, Scale, ScrollText } from 'lucide-react';
 import { get } from '../lib/api';
 import { useApp } from '../lib/app';
@@ -8,24 +8,28 @@ import { Badge, Button, Empty, Segmented, Working } from '../components/ui';
 import { PlanCritique } from './critique';
 import type { TwistCheck } from '../lib/types';
 import { EngagementChart } from '../components/chart';
+import { remembered,remember,useNavigationValue } from '../lib/navigation-state';
 
 export function ReaderReport() {
   const { project: p, job: run, go, jobs, toast } = useApp();
   const [list, setList] = useState<{ id: string; ran_at: string; scope: string; mean: number }[]>([]);
   const [report, setReport] = useState<Report | null>(null);
   const [busy, setBusy] = useState(false);
-  const [act, setAct] = useState('');
-  const [mode, setMode] = useState<'prose' | 'outline'>('prose');
-  const [sel, setSel] = useState<string | null>(null);
-  const load = async (id?: string) => {
+  const prefix = 'reader/' + (p?.book.book_id ?? p?.dir) + '/';
+  const [act, setAct] = useNavigationValue(prefix+'act','');
+  const [mode, setMode] = useNavigationValue<'prose' | 'outline'>(prefix+'mode','prose');
+  const [sel, setSel] = useNavigationValue<string | null>(prefix+'point',null);
+  const load = useCallback(async (id?: string) => {
     const l = await get('/reports/reader');
     setList(l);
-    const pick = id ?? l[0]?.id;
+    const previous = remembered<string | null>(prefix+'report',null);
+    const pick = id ?? (l.some((v: { id: string }) => v.id === previous) ? previous : null) ?? l[0]?.id;
+    if (pick && location.hash.startsWith('#/reader')) remember(prefix+'report',pick);
     setReport(pick ? await get<Report>(`/reports/reader/${pick}`) : null);
-  };
+  },[prefix]);
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
   if (!p) return null;
   const runReader = async () => {
     setBusy(true);
@@ -154,7 +158,7 @@ export function ReaderReport() {
                     <strong>{p.scenes.find((s) => s.id === selEntry.scene)?.card.title}</strong>
                     <Badge kind="accent">{selEntry.engagement}/5</Badge>
                     <span className="grow" />
-                    <Button size="sm" variant="ghost" icon={<Eye />} onClick={() => go('scene', selEntry.scene)}>
+                    <Button size="sm" data-return-focus={'reader-point-' + selEntry.scene} variant="ghost" icon={<Eye />} onClick={() => go('scene', selEntry.scene)}>
                       Open scene
                     </Button>
                   </div>

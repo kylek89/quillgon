@@ -102,7 +102,7 @@ export function navFor(kind: string | undefined): { all: NavEntry[]; workspace: 
 }
 
 export function Sidebar({ rail, onToggle }: { rail: boolean; onToggle: () => void }) {
-  const { project, route, go, setPalette } = useApp();
+  const { project, route, go } = useApp();
   if (!project) return null;
   const counts: Partial<Record<View, { n: number; alert?: boolean }>> = {
     outline: { n: project.totals.scenes },
@@ -132,7 +132,7 @@ export function Sidebar({ rail, onToggle }: { rail: boolean; onToggle: () => voi
           {plural(project.totals.words, 'word')} · {project.book.genre || (project.book.kind === 'novel' ? 'novel' : 'life story')}
         </span>
       </button>
-      <button className="sidebar-search" onClick={() => setPalette(true)} title="Search and commands"><Search size={15} /><span>Find anything</span><Kbd>{keys('K')}</Kbd></button>
+      <button className="sidebar-search" onClick={() => go('find')} title="Search this book"><Search size={15} /><span>Find anything</span></button>
       <nav className="nav" aria-label="Main">
         <div className="nav-group">Workspace</div>
         {nav.workspace.map((n) => (
@@ -202,6 +202,7 @@ const TITLES: Record<View, string> = {
   edits: 'Edit review',
   director: 'Director Chat',
   world: 'Book materials',
+  find: 'Find anything',
   notebook: 'Ghostwriter’s notebook',
   share: 'Before you share',
   revision: 'Revision',
@@ -437,6 +438,7 @@ export function Toasts() {
 export function CommandPalette() {
   const { project, palette, setPalette, go, job, toast, setFocus, focus, fail } = useApp();
   const open = palette && !!project;
+  const [query,setQuery] = useState('');
   useEscape(() => setPalette(false), open);
   // Return focus to wherever it was when the palette closes.
   const returnTo = useRef<HTMLElement | null>(null);
@@ -469,10 +471,11 @@ export function CommandPalette() {
     <>
       <div className="scrim" onClick={() => setPalette(false)} />
       <Command className="cmdk" label="Command palette" loop>
-        <Command.Input autoFocus placeholder="Search scenes, characters, threads, or type a command…" />
+        <Command.Input autoFocus value={query} onValueChange={setQuery} placeholder="Search scenes, characters, threads, or type a command…" />
         <Command.List>
           <Command.Empty>Nothing matches.</Command.Empty>
           <Command.Group heading="Go to">
+            <Command.Item value={'find anything ' + query} onSelect={run(() => go('find',query || undefined))}><Search />Find anything{query ? ' · ' + query : ''}</Command.Item>
             {navFor(project?.book.kind).all.map((n) => (
               <Command.Item key={n.view} value={`go ${n.label}`} onSelect={run(() => go(n.view))}>
                 <n.icon /> {n.label}
