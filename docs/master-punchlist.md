@@ -7,7 +7,7 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 - [x] Run Quillgon and its offline test workflows in an isolated Compose project. Publish the UI on loopback and persist books across container replacement.
 - [x] QG-EP-000. Fix Windows ripple rollback, eval timing, the default-cards race, and hook warnings. Run the full offline suite and the new-book browser flow twice from a fresh Windows checkout. Add Windows CI.
 - [ ] QG-EP-001. Decide all six post-default commits and the older desktop fixes, integrate the selected changes, and establish the fork's stable branch and upstream sync procedure.
-- [ ] QG-EP-002. Split server route registration and CLI commands along domain boundaries and keep new workspace views in their own modules.
+- [x] QG-EP-002. Split server route registration and CLI commands along domain boundaries and keep new workspace views in their own modules.
 
 ## B. Authoring and the erotic scene planner
 
@@ -72,6 +72,8 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 The fork develops on `fork/implementation` and promotes verified commits to `stable`. The `upstream` remote tracks the original project. Fetch it, inspect changes against the last integrated upstream commit, record adoption decisions here, and integrate them on the implementation branch. After the Docker regressions and Windows and Linux CI pass, fast-forward `stable` to the verified commit.
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
+
+- Batch A, domain refactor. Compared route and command inventories before and after the move. All 159 original inline routes and all 32 CLI commands survived. Docker passed 322 offline tests, both type checks, zero-warning lint, and the novel, life-story and guide browser workflows.
 
 - Batch A, upstream integration. Docker passed 322 offline tests (one live test skipped), both type checks, zero-warning lint and the 96-scene scale check. Chromium completed the novel, life-story and guide workflows. The guide flow checked a sourced lesson, a missing example, a numerical discrepancy and an author-initiated prose cleanup.
 

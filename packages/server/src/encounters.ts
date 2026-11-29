@@ -1,8 +1,8 @@
 import { adoptEncounter, configureEncounters, designateEncounter, encounterCoverage, Id, proposeEncounter, type EncounterProposal } from '@quillgon/core';
 import { encounterDraft, reviewEncounterDraft } from '@quillgon/core';
-import type { Handler } from './index.js';
+import type { RegisterRoute } from './routes.js';
 
-export function registerEncounterRoutes(route: (method: string, path: string, handler: Handler) => void) {
+export function registerEncounterRoutes(route: RegisterRoute) {
   route('PUT', '/api/encounters/settings', ({ engine, body }) => configureEncounters(engine, body));
   route('GET', '/api/encounters', ({ engine }) => encounterCoverage(engine.store.project));
   route('GET', '/api/encounters/scenes/:id/review', ({ engine, params }) => ({ draft: encounterDraft(engine, params.id) }));

@@ -1,7 +1,7 @@
 import { approvalCandidate, approvedEdition, readApprovedRevision } from '@quillgon/core';
-import type { Handler } from './index.js';
+import type { RegisterRoute } from './routes.js';
 
-export function registerEditionRoutes(route: (method: string, path: string, handler: Handler) => void) {
+export function registerEditionRoutes(route: RegisterRoute) {
   route('GET', '/api/edition', ({ engine }) => approvedEdition(engine.store.dir));
   route('GET', '/api/edition/revisions/:hash', ({ engine, params }) => readApprovedRevision(engine.store.dir, params.hash));
   route('GET', '/api/edition/scenes/:id/candidate', ({ engine, params }) => approvalCandidate(engine.store.project, params.id));

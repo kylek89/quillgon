@@ -6,51 +6,31 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
-  AgentName,
   GuideSettings,
-  isLifeBook,
-  analyseImpact,
   Engine,
   GraphStore,
   initProject,
   paths,
-  checkStyle,
-  styleCheckOptions,
-  fingerprint,
-  obligationIssues,
-  readEdits,
-  readerMarkdown,
-  recordEdit,
-  Ripple,
-  runStyleCheck,
-  suggestRules,
-  suggestSheet,
   SchemaError,
   InvalidRefError,
   RevertConflictError,
-  assertRef,
-  sceneOrder,
-  type Change,
-  type ReaderReport,
-  type StructureAlternative,
 } from '@quillgon/core';
-import { builtinPrompt, createSuite, loadPrompt } from '@quillgon/agents';
+import { createSuite } from '@quillgon/agents';
 import { projectSnapshot, sceneDetail } from './snapshot.js';
 import { registerEncounterRoutes } from './encounters.js';
 import { registerEditionRoutes } from './edition.js';
 import { registerCharacterProfileRoutes } from './character-profiles.js';
-import { exportManuscript } from './export.js';
 import { coverAvailability, coverImage, CoverOptions, generateCover, listCovers } from './covers.js';
-import { DictateRequest, dictate, voiceStatus } from './dictation.js';
-
-export type Handler = (ctx: Ctx) => Promise<unknown> | unknown;
-interface Ctx {
-  params: Record<string, string>;
-  query: URLSearchParams;
-  body: any;
-  engine: Engine;
-  server: NovelServer;
-}
+import { Binary, HttpError, pick, type Handler } from './routes.js';
+import { registerDictationRoutes } from './dictation-routes.js';
+import { registerInterviewsRoutes } from './interviews-routes.js';
+import { registerResearchRoutes } from './research-routes.js';
+import { registerManuscriptRoutes } from './manuscript-routes.js';
+import { registerRippleRoutes } from './ripple-routes.js';
+import { registerPlanningRoutes } from './planning-routes.js';
+import { registerStyleRoutes } from './style-routes.js';
+import { registerEditorialRoutes } from './editorial-routes.js';
+import { registerHistoryRoutes } from './history-routes.js';
 
 interface Job {
   id: string;
@@ -63,28 +43,12 @@ interface Job {
   started: number;
 }
 
-/** A non-JSON response body (a recording). */
-class Binary {
-  constructor(public type: string, public data: Buffer) {}
-}
-
-export class HttpError extends Error {
-  constructor(public status: number, message: string, public data?: unknown) {
-    super(message);
-  }
-}
-
 const bookHome = () => process.env.QUILLGON_BOOK_HOME || os.homedir();
 const recentFile = () => path.join(bookHome(), '.quillgon', 'recent.json');
 const MAX_BODY = 20 * 1024 * 1024;
 
-/** Only these fields of a request body, and only when they were sent. */
-function pick<K extends string>(body: Record<string, unknown>, keys: K[]): Partial<Record<K, never>> {
-  return Object.fromEntries(keys.filter((k) => body[k] !== undefined).map((k) => [k, body[k]])) as Partial<Record<K, never>>;
-}
 const TOKEN_HEADER = 'x-quillgon-token';
 const LOOPBACK_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
-const EXPORT_FORMATS = new Set(['md', 'docx', 'epub']);
 
 export interface ServerOptions {
   staticDir?: string;
@@ -443,563 +407,15 @@ export class NovelServer {
       return server.job('cover', progress => generateCover(project, parsed.data, progress), { queue: false });
     });
 
-    // --- dictation
-    r('GET', '/api/voice', ({ engine }) => voiceStatus(engine.store.project));
-    r('POST', '/api/dictate', async ({ engine, body }) => {
-      const parsed = DictateRequest.safeParse(body);
-      if (!parsed.success) throw new HttpError(422, 'Invalid dictation request', parsed.error.issues);
-      // Not a queued job: the author is waiting with the cursor in place. It writes only a
-      // recording, and only for an interview session (git-ignored).
-      const keep = parsed.data.session;
-      if (keep && !engine.store.project.sessions.has(keep)) throw new HttpError(404, `no session "${keep}"`);
-      const out = await dictate(engine.store.project, engine.agents, parsed.data);
-      if (!keep || !out.raw) return out;
-      const file = engine.store.saveAudio(keep, `a-${Date.now()}.wav`, Buffer.from(parsed.data.audio, 'base64'));
-      return { ...out, audio: path.basename(file) };
-    });
-
-    // --- interviews (life stories)
-    const iv = (e: Engine) => e.interviews;
-    r('GET', '/api/sessions/:id', ({ engine, params }) => iv(engine).session(params.id));
-    r('POST', '/api/sessions/start', ({ engine, body, server }) =>
-      server.job('interview', () => iv(engine).start({ minutes: Number(body.minutes) || undefined, speaker: typeof body.speaker === 'string' ? body.speaker : undefined })),
-    );
-    r('POST', '/api/sessions/:id/answer', ({ engine, params, body, server }) =>
-      server.job('interview', () =>
-        iv(engine).answer(params.id, {
-          text: String(body.text ?? ''),
-          raw: typeof body.raw === 'string' ? body.raw : null,
-          audio: Array.isArray(body.audio) ? body.audio.filter((a: unknown) => typeof a === 'string' && /^[a-z0-9-]+\.wav$/.test(a)) : [],
-          seconds: Number(body.seconds) || 0,
-          signal: ['dont-remember', 'move-on', 'off-record', 'hard'].includes(body.signal) ? body.signal : null,
-        }),
-      ),
-    );
-    r('POST', '/api/sessions/:id/undo', ({ engine, params, body }) => iv(engine).undo(params.id, Number(body.turn)));
-    r('POST', '/api/sessions/:id/end', ({ engine, params, server }) => server.job('interview', () => iv(engine).end(params.id)));
-    r('GET', '/api/sessions/:id/audio/:file', ({ engine, params }) => {
-      const data = engine.store.readAudio(params.id, params.file);
-      if (!data) throw new HttpError(404, 'recording not found');
-      return new Binary('audio/wav', data);
-    });
-    // --- a life story's chapters
-    const lb = (e: Engine) => e.life;
-    const chapterView = (e: Engine) =>
-      lb(e).chapters().map((c) => ({
-        ...c,
-        stage: lb(e).stageOf(c.id),
-        stories: lb(e).storiesOf(c.id).map((st) => st.id),
-        open_notes: lb(e).openNotes(c.id).length,
-        words: c.scenes.reduce((n, sid) => n + (e.store.project.scenes.get(sid)?.prose?.meta.word_count ?? 0), 0),
-      }));
-    r('GET', '/api/life/chapters', ({ engine }) => ({ chapters: chapterView(engine), proposal: lb(engine).proposals.get('shape') }));
-    r('POST', '/api/life/shape/propose', ({ engine, body, server }) => server.job('shape', () => lb(engine).proposeShape(body.shape || undefined)));
-    r('POST', '/api/life/shape/accept', async ({ engine }) => (await lb(engine).acceptShape(), { chapters: chapterView(engine) }));
-    r('POST', '/api/life/shape/discard', ({ engine }) => (lb(engine).proposals.delete('shape'), { ok: true }));
-    r('POST', '/api/life/stories/:id/assign', async ({ engine, params, body }) => {
-      lb(engine).assignStory(params.id, body.chapter || null);
-      await engine.store.commit(`Move story ${params.id}`);
-      return { chapters: chapterView(engine) };
-    });
-    r('POST', '/api/life/chapters/:id/draft', ({ engine, params, server }) => server.job('draft', (progress) => lb(engine).draftChapter(params.id, progress)));
-    r('POST', '/api/life/chapters/:id/approve', async ({ engine, params }) => (await lb(engine).approve(params.id), { chapters: chapterView(engine) }));
-    r('POST', '/api/life/chapters/:id/reopen', async ({ engine, params }) => (await lb(engine).reopen(params.id), { chapters: chapterView(engine) }));
-    r('POST', '/api/life/chapters/:id/revise', ({ engine, params, body, server }) => server.job('revise', (progress) => lb(engine).revise(params.id, String(body.feedback ?? ''), progress)));
-    r('GET', '/api/life/chapters/:id/revision', ({ engine, params }) => lb(engine).revision(params.id));
-    r('POST', '/api/life/chapters/:id/revision/decide', ({ engine, params, body }) =>
-      lb(engine).decide(params.id, {
-        item: typeof body.item === 'string' ? body.item : undefined,
-        decision: ['accepted', 'rejected', 'proposed'].includes(body.decision) ? body.decision : undefined,
-        overrule: Number.isInteger(body.overrule) ? body.overrule : undefined,
-        keep: typeof body.keep === 'boolean' ? body.keep : undefined,
-      }),
-    );
-    r('POST', '/api/life/chapters/:id/revision/apply', ({ engine, params, server }) => server.job('revise', () => lb(engine).applyRevision(params.id)));
-    r('POST', '/api/life/chapters/:id/revision/discard', ({ engine, params }) => (lb(engine).discardRevision(params.id), { ok: true }));
-    r('POST', '/api/scenes/:id/notes/:note', async ({ engine, params, body }) => {
-      const note = lb(engine).answerNote(params.id, params.note, { answer: typeof body.answer === 'string' ? body.answer : undefined, status: body.status });
-      await engine.store.commit(`Answer a note on ${params.id}`);
-      return note;
-    });
-    r('PUT', '/api/guide/settings', async ({ engine, body }) => {
-      const guide = { ...engine.store.project.book.guide, ...GuideSettings.partial().parse(pick(body.guide ?? {}, ['preset', 'reader', 'promise', 'method', 'jurisdiction', 'as_of', 'shape'])) };
-      engine.store.updateBook({ guide });
-      await engine.store.commit('Edit guide settings');
-      return engine.store.project.book.guide;
-    });
-    r('PUT', '/api/life/settings', async ({ engine, body }) => {
-      const life = engine.store.project.book.life;
-      engine.store.updateBook({ life: { ...life, ...body.life, narrator: life.narrator } });
-      await engine.store.commit('Edit life-story settings');
-      return engine.store.project.book.life;
-    });
-
-    r('GET', '/api/life/share', ({ engine }) => ({ ...lb(engine).shareReview(), saved_note: engine.store.readReport('authors-note.md') }));
-    r('PUT', '/api/life/authors-note', async ({ engine, body }) => {
-      engine.store.writeReport('authors-note.md', String(body.text ?? '').trim() + '\n');
-      await engine.store.commit("Author's note");
-      return { ok: true };
-    });
-    r('POST', '/api/timeline/events', async ({ engine, body }) => {
-      const ev = lb(engine).addEvent(body.event);
-      await engine.store.commit(`Timeline: ${ev.description}`);
-      return ev;
-    });
-    r('PUT', '/api/timeline/events/:id', async ({ engine, params, body }) => {
-      const out = lb(engine).updateEvent(params.id, body.event ?? {});
-      await engine.store.commit(`Timeline: edit ${params.id}`);
-      return out;
-    });
-    r('DELETE', '/api/timeline/events/:id', async ({ engine, params }) => (lb(engine).deleteEvent(params.id), await engine.store.commit(`Timeline: remove ${params.id}`), { ok: true }));
-
-    // ---------------------------------------------------------------- research (any book)
-    const researchView = (e: Engine) => ({
-      library: e.store.project.research,
-      runs: e.store.listResearchRuns().slice(0, 12).map((x) => ({ id: x.id, brief: x.brief, depth: x.depth, started: x.started, ended: x.ended, status: x.status, searches: x.searches, cost_usd: x.cost_usd, found: x.found })),
-      can: e.research.canSearch(),
-      estimate: { quick: e.research.estimate('quick'), deep: e.research.estimate('deep') },
-    });
-    r('GET', '/api/research', ({ engine }) => researchView(engine));
-    r('GET', '/api/research/runs/:id', ({ engine, params }) => engine.store.readResearchRun(params.id) ?? { id: params.id, missing: true });
-    r('POST', '/api/research/run', ({ engine, body, server }) => {
-      const depth = body.depth === 'deep' ? 'deep' : 'quick';
-      const stop = new AbortController();
-      server.researchStop = stop;
-      return server.job('research', (progress) =>
-        engine.research.run({ brief: typeof body.brief === 'string' ? body.brief : undefined, depth, signal: stop.signal, progress: (line) => progress('Researching', line) }).finally(() => {
-          if (server.researchStop === stop) server.researchStop = null;
-        }),
-      );
-    });
-    r('POST', '/api/research/stop', ({ server }) => (server.researchStop?.abort(), { ok: true }));
-    r('POST', '/api/research/material', ({ engine, body, server }) => {
-      const file = String(body.file ?? '');
-      const text = String(body.text ?? '');
-      if (!text.trim()) throw new HttpError(400, 'The file is empty');
-      return server.job('material', (progress) => (progress('Reading your material', file), engine.research.addMaterial(file, text)));
-    });
-    r('DELETE', '/api/research/material/:file', async ({ engine, params }) => (engine.research.removeMaterial(params.file), await engine.store.commit(`Research: remove ${params.file}`), researchView(engine)));
-    r('PUT', '/api/research/evidence/:id', async ({ engine, params, body }) => {
-      engine.research.setEvidence(params.id, pick(body, ['status', 'as_of', 'jurisdiction', 'claim']));
-      await engine.store.commit('Research: evidence');
-      return researchView(engine);
-    });
-    r('PUT', '/api/research/comps/:id', async ({ engine, params, body }) => {
-      engine.research.setComp(params.id, pick(body, ['status', 'difference', 'shelf']));
-      await engine.store.commit('Research: the shelf');
-      return researchView(engine);
-    });
-    r('PUT', '/api/research/gaps/:id', async ({ engine, params, body }) => {
-      if (!['open', 'queued', 'covered', 'dismissed'].includes(body.status)) throw new HttpError(400, 'status must be open, queued, covered or dismissed');
-      engine.research.setGap(params.id, body.status);
-      await engine.store.commit(body.status === 'queued' ? 'Research: ask in the next session' : 'Research: questions');
-      return researchView(engine);
-    });
-    r('PUT', '/api/research/positioning', async ({ engine, body }) => (engine.research.setPositioning(String(body.text ?? '')), await engine.store.commit('Research: positioning'), researchView(engine)));
-
-    r('PUT', '/api/questions', async ({ engine, body }) => (engine.store.saveQuestions({ questions: body.questions }), await engine.store.commit('Edit questions'), engine.store.project.questions));
-    r('PUT', '/api/notebook', async ({ engine, body }) => (engine.store.saveNotebook({ ...engine.store.project.notebook, ...body.notebook }), await engine.store.commit('Edit the ghostwriter’s notebook'), engine.store.project.notebook));
-    r('PUT', '/api/stories/:id', async ({ engine, params, body }) => {
-      const st = engine.store.saveStory({ ...(engine.store.project.stories.get(params.id) ?? {}), ...body.story, id: params.id });
-      await engine.store.commit(`Story: ${st.title}`);
-      return st;
-    });
-    r('DELETE', '/api/stories/:id', async ({ engine, params }) => (engine.store.deleteStory(params.id), await engine.store.commit(`Remove story ${params.id}`), { ok: true }));
-
-    // --- scenes
-    r('GET', '/api/scenes/:id', ({ engine, params }) => sceneDetail(engine.store, params.id));
-    r('PUT', '/api/scenes/:id/card', async ({ engine, params, body }) => {
-      const before = structuredClone(engine.store.scene(params.id).card);
-      // In a life story the prose is the truth and the card describes it: a card edit never makes the prose stale.
-      const entry = engine.store.saveCard({ ...body.card, id: params.id }, { adoptIntoProse: engine.store.book.kind !== 'novel' });
-      const change: Change = { kind: 'card', scene: params.id, before, after: entry.card };
-      const impact = analyseImpact(engine.store.project, change, engine.store.index);
-      return { scene: sceneDetail(engine.store, params.id), change, impact };
-    });
-    r('PUT', '/api/scenes/:id/prose', ({ engine, params, body }) => {
-      const before = engine.store.scene(params.id).prose?.body;
-      engine.store.saveProse(params.id, String(body.body ?? ''), 'author');
-      // The author's own words are the source in a life story: nothing to read back.
-      if (engine.store.book.kind !== 'novel') engine.store.markInSync(params.id);
-      // Every hand edit teaches the style sheet (see style-learn.ts).
-      if (before) recordEdit(engine.store, params.id, before, String(body.body ?? ''));
-      return sceneDetail(engine.store, params.id);
-    });
-    r('POST', '/api/scenes/:id/status', async ({ engine, params, body }) => {
-      engine.store.setSceneStatus(params.id, { ...(body.status ? { status: body.status } : {}), ...(body.lock ? { lock: body.lock } : {}) });
-      await engine.store.commit(`${params.id}: ${[body.status, body.lock && `lock ${body.lock}`].filter(Boolean).join(', ')}`);
-      return sceneDetail(engine.store, params.id);
-    });
-    r('POST', '/api/scenes/:id/mark-in-sync', ({ engine, params }) => (engine.store.markInSync(params.id), sceneDetail(engine.store, params.id)));
-    r('POST', '/api/scenes/:id/write', ({ engine, params, server }) => server.job('write', (progress) => engine.pipeline.writeScene(params.id, { progress }).then((r) => ({ words: r.words, contradictions: r.extraction.contradictions, style: r.style }))));
-    r('POST', '/api/scenes/:id/regenerate', ({ engine, params, body, server }) => server.job('regenerate', () => engine.pipeline.regenerate(params.id, body.mode === 'fresh' ? 'fresh' : 'minimal', body.change)));
-    r('POST', '/api/scenes/:id/accept-prose', ({ engine, params, body, server }) =>
-      server.job('accept-prose', async () => {
-        // A true book's facts live in its stories, not in an extractor's reading of the prose.
-        if (isLifeBook(engine.store.project.book)) {
-          engine.store.saveProse(params.id, String(body.body), 'generated');
-          engine.store.markInSync(params.id);
-          await engine.store.commit(`Clean up ${params.id}`);
-          return { contradictions: [] };
-        }
-        const ex = await engine.pipeline.acceptProse(params.id, String(body.body));
-        return { contradictions: ex.contradictions };
-      }),
-    );
-    r('POST', '/api/scenes/:id/reconcile', ({ engine, params, server }) =>
-      server.job('reconcile', async () => {
-        const r = await engine.pipeline.reconcileProseEdit(params.id);
-        return { presentationOnly: r.presentationOnly, diff: r.extraction.diff, contradictions: r.extraction.contradictions, proposedCard: r.extraction.proposedCard };
-      }),
-    );
-    r('POST', '/api/scenes/:id/accept-facts', async ({ engine, params }) => {
-      const change = engine.pipeline.acceptProseFacts(params.id);
-      const ripple = await engine.startRipple(change);
-      return { ripple: ripple.data };
-    });
-    r('POST', '/api/scenes/:id/style', ({ engine, params, server }) =>
-      server.job('style', async (progress) => {
-        const { runStylePasses, truthGuard } = await import('@quillgon/core');
-        const s = engine.store.scene(params.id);
-        if (!s.prose) throw new Error('no prose yet');
-        const p = engine.store.project;
-        // A true book's cleanup may only cut or reword what the author said.
-        const out = await runStylePasses(engine.store, engine.agents, params.id, s.prose.body, progress, isLifeBook(p.book) ? { voice: false, truth: truthGuard(p, s.card.stories ?? []) } : {});
-        return { before: s.prose.body, after: out.prose, report: out.report };
-      }),
-    );
-    r('POST', '/api/scenes', async ({ engine, body }) => {
-      const p = engine.store.project;
-      const max = Math.max(0, ...[...p.scenes.keys()].map((id) => Number(id.replace(/\D+/g, '')) || 0));
-      const id = body.id ?? `s${String(max + 1).padStart(p.scenes.size >= 99 ? 3 : 2, '0')}`;
-      const pov = body.pov ?? [...p.characters.keys()][0];
-      if (!pov) throw new HttpError(400, 'add a character first');
-      engine.store.saveCard({ id, title: body.title ?? 'New scene', pov, location: body.location ?? p.locations.locations[0]?.id ?? 'somewhere', characters: [pov] });
-      const st = structuredClone(p.structure);
-      const ch = st.acts.flatMap((a) => a.chapters).find((c) => c.id === body.chapter) ?? st.acts[0]?.chapters[0];
-      if (ch) {
-        const at = body.after ? ch.scenes.indexOf(body.after) + 1 : ch.scenes.length;
-        ch.scenes.splice(at, 0, id);
-        engine.store.saveStructure(st);
-      }
-      await engine.store.commit(`Add scene ${id}`);
-      return { id };
-    });
-    r('DELETE', '/api/scenes/:id', async ({ engine, params, query }) => {
-      const orderBefore = sceneOrder(engine.store.project);
-      const card = structuredClone(engine.store.scene(params.id).card);
-      const states = engine.store.deleteScene(params.id);
-      const change: Change = { kind: 'delete-scene', scene: params.id, card, orderBefore, states };
-      if (query.get('ripple') === '1') return { ripple: (await engine.startRipple(change)).data };
-      await engine.store.commit(`Delete scene ${params.id}`);
-      return { impact: analyseImpact(engine.store.project, change, engine.store.index) };
-    });
-
-    // --- structure (reorder)
-    r('PUT', '/api/structure', ({ engine, body }) => {
-      const before = sceneOrder(engine.store.project);
-      engine.store.saveStructure(body.structure);
-      const after = sceneOrder(engine.store.project);
-      const change: Change = { kind: 'reorder', before, after };
-      const changed = before.join() !== after.join();
-      return { change: changed ? change : null, impact: changed ? analyseImpact(engine.store.project, change, engine.store.index) : null };
-    });
-
-    // --- other entities
-    r('PUT', '/api/threads/:id', ({ engine, params, body }) => {
-      const before = engine.store.project.threads.get(params.id) ?? null;
-      const after = engine.store.saveThread({ ...body.thread, id: params.id });
-      const change: Change = { kind: 'thread', before, after };
-      return { change, impact: analyseImpact(engine.store.project, change, engine.store.index) };
-    });
-    r('DELETE', '/api/threads/:id', ({ engine, params }) => {
-      const before = engine.store.project.threads.get(params.id) ?? null;
-      engine.store.deleteThread(params.id);
-      return { change: { kind: 'thread', before, after: null } };
-    });
-    r('PUT', '/api/plot-points/:id', ({ engine, params, body }) => {
-      const before = engine.store.project.plotPoints.get(params.id) ?? null;
-      const after = engine.store.savePlotPoint({ ...body.plotPoint, id: params.id });
-      const change: Change = { kind: 'plot', before, after };
-      return { change, impact: analyseImpact(engine.store.project, change, engine.store.index) };
-    });
-    r('DELETE', '/api/plot-points/:id', ({ engine, params }) => (engine.store.deletePlotPoint(params.id), { ok: true }));
-    r('PUT', '/api/characters/:id', ({ engine, params, body }) => {
-      const prev = engine.store.project.characters.get(params.id);
-      engine.store.saveCharacter({ bio: { ...(prev?.bio ?? {}), ...body.bio, id: params.id }, voice: body.voice ?? prev?.voice });
-      const field = body.voice && prev && JSON.stringify(body.voice) !== JSON.stringify(prev.voice) ? 'voice' : 'bio';
-      const change: Change = { kind: 'character', character: params.id, field };
-      return { change, impact: prev ? analyseImpact(engine.store.project, change, engine.store.index) : null };
-    });
-    r('PUT', '/api/characters/:id/state/:scene', ({ engine, params, body }) => {
-      const change = engine.editState(params.id, params.scene, body.snapshot);
-      return { change, impact: analyseImpact(engine.store.project, change, engine.store.index) };
-    });
-    r('PUT', '/api/intent', async ({ engine, body }) => (engine.store.saveIntent({ ...engine.store.project.intent, ...body.intent }), await engine.store.commit('Edit intent'), { ok: true }));
-    r('PUT', '/api/book', async ({ engine, body }) => (engine.store.saveBook({ ...engine.store.book, ...body.book }), await engine.store.commit('Edit book settings'), { ok: true }));
-    r('PUT', '/api/style', async ({ engine, body }) => {
-      engine.store.saveStyle(body);
-      if (typeof body.humaniser === 'string') engine.store.saveHumaniser(body.humaniser);
-      await engine.store.commit('Edit style');
-      return { ok: true };
-    });
-    r('POST', '/api/commit', async ({ engine, body }) => ({ hash: await engine.store.commit(body.message || 'Checkpoint') }));
-
-    // --- impact & ripples
-    r('POST', '/api/impact', ({ engine, body }) => analyseImpact(engine.store.project, body.change, engine.store.index));
-    r('POST', '/api/ripple/start', async ({ engine, body }) => (await engine.startRipple(body.change, body.options)).data);
-    r('GET', '/api/ripple', ({ engine }) => Ripple.current(engine.store, engine.agents)?.data ?? null);
-    r('GET', '/api/ripples', ({ engine }) => Ripple.list(engine.store).map((d) => ({ id: d.id, created: d.created, description: d.description, state: d.state, rounds: d.rounds.length })));
-    r('GET', '/api/ripples/:id', ({ engine, params }) => Ripple.load(engine.store, engine.agents, params.id).data);
-    const rip = (engine: Engine, id?: string) => {
-      const x = id ? Ripple.load(engine.store, engine.agents, id) : Ripple.current(engine.store, engine.agents);
-      if (!x) throw new HttpError(404, 'no ripple in progress');
-      return x;
-    };
-    r('POST', '/api/ripple/propose', ({ engine, body, server }) => server.job('propose', async (progress) => (await rip(engine).propose(body.scene, progress), rip(engine).data)));
-    r('POST', '/api/ripple/accept', ({ engine, body }) => (rip(engine).accept(body.scene, body.card), rip(engine).data));
-    r('POST', '/api/ripple/reject', ({ engine, body }) => (rip(engine).reject(body.scene), rip(engine).data));
-    r('POST', '/api/ripple/reopen', ({ engine, body }) => (rip(engine).reopen(body.scene), rip(engine).data));
-    r('POST', '/api/ripple/propose-prose', ({ engine, body, server }) => server.job('propose-prose', async (progress) => (await rip(engine).proposeProse(body.scene, progress), rip(engine).data)));
-    r('POST', '/api/ripple/accept-prose', ({ engine, body }) => (rip(engine).acceptProse(body.scene, body.body), rip(engine).data));
-    r('POST', '/api/ripple/reject-prose', ({ engine, body }) => (rip(engine).rejectProse(body.scene), rip(engine).data));
-    r('POST', '/api/ripple/resolve', async ({ engine, body }) => {
-      const x = rip(engine);
-      await x.resolveConflict(body.scene, body.resolution);
-      return x.data;
-    });
-    r('POST', '/api/ripple/expand', ({ engine, body }) => (rip(engine).expand(body.scene), rip(engine).data));
-    r('POST', '/api/ripple/apply', ({ engine, server }) => server.job('apply', async (progress) => {
-      const x = rip(engine);
-      await x.apply(progress);
-      return x.data;
-    }));
-    r('POST', '/api/ripple/revert', ({ engine, body, server }) => server.job('revert', async () => {
-      const x = rip(engine, body.id);
-      await x.revert();
-      return x.data;
-    }));
-    r('POST', '/api/ripple/abandon', ({ engine }) => (rip(engine).abandon(), { ok: true }));
-
-    // --- pipeline
-    const pl = (e: Engine) => e.pipeline;
-    r('GET', '/api/pipeline', ({ engine }) => {
-      const P = pl(engine).proposals;
-      return {
-        stage: engine.store.book.stage,
-        interview: P.get('interview'),
-        structures: P.get('structures'),
-        cast: P.get('cast'),
-        structureCritiques: P.get('structure-critiques'),
-        cards: Object.fromEntries(P.list().filter((n) => n.startsWith('cards-')).map((n) => [n.slice(6), P.get(n)])),
-        extractions: P.list().filter((n) => n.startsWith('extract-')).map((n) => n.slice(8)),
-      };
-    });
-    r('POST', '/api/pipeline/interview', ({ engine, body, server }) => server.job('interview', () => pl(engine).interview(body.premise, body.answers ?? [])));
-    r('POST', '/api/pipeline/approve-intent', ({ engine, body }) => pl(engine).approveIntent(body.intent));
-    r('POST', '/api/pipeline/pin-plot-point', async ({ engine, body }) => {
-      const pp = pl(engine).pinPlotPoint(body.plotPoint);
-      await engine.store.commit(`Pin plot point ${pp.id}`);
-      return pp;
-    });
-    r('POST', '/api/pipeline/propose-plot-points', ({ engine, server }) => server.job('plot-points', () => pl(engine).proposePlotPoints()));
-    r('POST', '/api/pipeline/accept-plot-point', ({ engine, body }) => pl(engine).acceptPlotPoint(body.id, body.edits ?? {}));
-    r('POST', '/api/pipeline/reject-plot-point', ({ engine, body }) => (pl(engine).rejectPlotPoint(body.id), { ok: true }));
-    r('POST', '/api/pipeline/finish-plot-points', async ({ engine }) => (await pl(engine).finishPlotPoints(), { ok: true }));
-    r('POST', '/api/pipeline/propose-structures', ({ engine, body, server }) => server.job('structures', () => pl(engine).proposeStructures({ more: !!body.more })));
-    r('POST', '/api/pipeline/pick-structure', async ({ engine, body }) => pl(engine).pickStructure(Number(body.index)));
-    r('POST', '/api/pipeline/propose-cards', ({ engine, body, server }) => server.job('cards', () => pl(engine).proposeCards(body.chapter)));
-    r('POST', '/api/pipeline/pick-cards', async ({ engine, body }) => ({ scenes: await pl(engine).pickCards(body.chapter, Number(body.index)) }));
-    r('POST', '/api/pipeline/default-cards', ({ engine, server }) => server.job('cards', (progress) => pl(engine).defaultCards(progress)));
-    r('POST', '/api/pipeline/write-chapter', ({ engine, body, server }) => server.job('write', (progress) => pl(engine).writeChapter(body.chapter, { progress }).then((r) => r.map((x) => ({ scene: x.scene, words: x.words, contradictions: x.extraction.contradictions.length })))));
-    r('POST', '/api/pipeline/write-all', ({ engine, server }) =>
-      server.job('write', async (progress) => {
-        const out: { scene: string; words: number }[] = [];
-        for (const ch of pl(engine).chapters()) {
-          if (ch.scenes.every((s) => engine.store.scene(s).prose)) continue;
-          for (const r of await pl(engine).writeChapter(ch.id, { progress })) out.push({ scene: r.scene, words: r.words });
-        }
-        return out;
-      }),
-    );
-    r('POST', '/api/pipeline/approve', async ({ engine, body }) => (pl(engine).approve(body.scenes), await engine.store.commit(`Approve ${body.scenes.join(', ')}`), { ok: true }));
-
-
-    // --- obligations ledger
-    r('GET', '/api/obligations', ({ engine }) => ({ obligations: [...engine.store.project.obligations.values()], issues: obligationIssues(engine.store.project) }));
-    r('PUT', '/api/obligations/:id', async ({ engine, params, body }) => {
-      const before = engine.store.project.obligations.get(params.id) ?? null;
-      const o = engine.store.saveObligation({ ...body.obligation, id: params.id });
-      // Keep the cards that plant and pay it in step with the ledger.
-      for (const s of engine.store.project.scenes.values()) {
-        const c = s.card;
-        const sets = (c.id === o.setup_scene) !== c.sets_up.includes(o.id);
-        const pays = (c.id === o.payoff_scene) !== c.pays_off.includes(o.id);
-        if (sets || pays)
-          engine.store.saveCard({
-            ...c,
-            sets_up: c.id === o.setup_scene ? [...new Set([...c.sets_up, o.id])] : c.sets_up.filter((x) => x !== o.id),
-            pays_off: c.id === o.payoff_scene ? [...new Set([...c.pays_off, o.id])] : c.pays_off.filter((x) => x !== o.id),
-          });
-      }
-      await engine.store.commit(`Ledger: ${o.description}`);
-      const change: Change = { kind: 'obligation', before, after: o };
-      return { obligation: o, change, impact: before ? analyseImpact(engine.store.project, change, engine.store.index) : null };
-    });
-    r('DELETE', '/api/obligations/:id', async ({ engine, params }) => (engine.store.deleteObligation(params.id), await engine.store.commit(`Ledger: remove ${params.id}`), { ok: true }));
-
-    // --- style sheet: dials, live checking, learning from edits
-    r('GET', '/api/style/sheet', ({ engine }) => engine.store.project.style.sheet);
-    r('PUT', '/api/style/sheet', async ({ engine, body }) => {
-      const sheet = engine.store.saveStyleSheet({ ...engine.store.project.style.sheet, ...body.sheet });
-      await engine.store.commit('Edit style sheet');
-      return sheet;
-    });
-    r('POST', '/api/style/check', ({ engine, body }) => {
-      const p = engine.store.project;
-      return checkStyle(String(body.text ?? ''), p.style.sheet, styleCheckOptions(p));
-    });
-    r('POST', '/api/style/check-all', ({ engine }) => runStyleCheck(engine.store));
-    r('POST', '/api/style/fingerprint', ({ engine, body }) => {
-      const text = String(body.text ?? engine.store.project.style.samples);
-      const fp = fingerprint(text);
-      return { fingerprint: fp, suggested: suggestSheet(fp, engine.store.project.style.sheet) };
-    });
-    const dismissed = (e: Engine): string[] => JSON.parse(e.store.readReport('style-dismissed.json') ?? '[]');
-    const suggestions = (e: Engine) => suggestRules(readEdits(e.store), e.store.project.style.sheet, dismissed(e));
-    r('GET', '/api/style/suggestions', ({ engine }) => ({ edits: readEdits(engine.store).length, suggestions: suggestions(engine) }));
-    r('POST', '/api/style/suggestions/accept', async ({ engine, body }) => {
-      const s = suggestions(engine).find((x) => x.id === body.id);
-      if (!s) throw new HttpError(404, `no suggestion ${body.id}`);
-      engine.store.saveStyleSheet({ ...engine.store.project.style.sheet, ...s.patch });
-      await engine.store.commit(`Style: ${s.title}`);
-      return { suggestions: suggestions(engine) };
-    });
-    r('POST', '/api/style/suggestions/dismiss', ({ engine, body }) => {
-      engine.store.writeReport('style-dismissed.json', JSON.stringify([...new Set([...dismissed(engine), String(body.id)])]));
-      return { suggestions: suggestions(engine) };
-    });
-
-    // --- plan-level critics
-    r('POST', '/api/critique', ({ engine, server }) => server.job('critique', () => engine.critique()));
-    r('GET', '/api/reports/critique', ({ engine }) => JSON.parse(engine.store.readReport('critique-latest.json') ?? 'null'));
-    r('POST', '/api/pipeline/critique-structures', ({ engine, server }) =>
-      server.job('critique', async () => {
-        const alts = pl(engine).proposals.get<{ alternatives: StructureAlternative[] }>('structures')?.alternatives ?? [];
-        const critiques = await engine.critiqueAlternatives(alts);
-        pl(engine).proposals.set('structure-critiques', critiques);
-        return critiques;
-      }),
-    );
-    r('POST', '/api/scenes/:id/predictability', ({ engine, params, server }) => server.job('predictability', () => engine.predictability(params.id)));
-
-    // --- idea → premise (Spark)
-    const idea = (e: Engine) => e.ideation;
-    r('GET', '/api/idea', ({ engine }) => idea(engine).board);
-    r('POST', '/api/idea/start', ({ engine, body }) => idea(engine).start(String(body.seed ?? ''), String(body.genre ?? '')));
-    r('POST', '/api/idea/diverge', ({ engine, body, server }) => server.job('diverge', () => idea(engine).diverge({ kinds: body.kinds, personas: body.personas })));
-    r('POST', '/api/idea/mark', ({ engine, body }) => idea(engine).mark(body.id, body.status));
-    r('POST', '/api/idea/own', ({ engine, body }) => idea(engine).addOwn(String(body.text), body.kind));
-    r('POST', '/api/idea/expand', ({ engine, body, server }) => server.job('expand', () => idea(engine).expand(body.step)));
-    r('POST', '/api/idea/choose', ({ engine, body }) => idea(engine).choose(body.step, String(body.text)));
-    r('POST', '/api/idea/update', ({ engine, body }) => idea(engine).update(body.patch ?? {}));
-    r('POST', '/api/idea/talk', ({ engine, body, server }) => server.job('talk', () => idea(engine).talk(String(body.message ?? ''), body.focus ? String(body.focus) : null)));
-    r('POST', '/api/idea/talk/undo', ({ engine, body }) => idea(engine).undoTalk(Number(body.turn)));
-    r('POST', '/api/idea/talk/clear', ({ engine }) => idea(engine).clearTalk());
-    r('POST', '/api/idea/finish', async ({ engine }) => idea(engine).finish());
-    r('POST', '/api/idea/skip', async ({ engine }) => {
-      if (engine.store.book.stage === 'idea') engine.store.updateBook({ stage: 'intent' });
-      await engine.store.commit('Skip the idea stage');
-      return { ok: true };
-    });
-
-    // --- quality
-    r('POST', '/api/quality/reader', ({ engine, body, server }) => server.job('reader', (progress) => engine.reader({ act: body.act, mode: body.mode === 'outline' ? 'outline' : 'prose', progress })));
-    r('POST', '/api/quality/continuity', ({ engine, body, server }) => server.job('continuity', (progress) => engine.continuity({ model: body.model !== false, progress })));
-    r('POST', '/api/quality/voice', async ({ engine }) => engine.voice());
-    r('GET', '/api/reports/reader', ({ engine }) =>
-      engine.store
-        .listReports('reader-')
-        .filter((f) => f.endsWith('.json'))
-        .reverse()
-        .map((f) => {
-          const r = JSON.parse(engine.store.readReport(f)!) as ReaderReport;
-          return { id: r.id, ran_at: r.ran_at, scope: r.scope, mean: r.mean_engagement, scenes: r.scenes.length };
-        }),
-    );
-    r('GET', '/api/reports/reader/:id', ({ engine, params }) => {
-      const t = engine.store.readReport(`reader-${params.id}.json`);
-      if (!t) throw new HttpError(404, 'no such report');
-      return JSON.parse(t);
-    });
-    r('GET', '/api/reports/reader/:id/markdown', ({ engine, params }) => ({ markdown: readerMarkdown(JSON.parse(engine.store.readReport(`reader-${params.id}.json`)!)) }));
-    r('GET', '/api/reports/voice', ({ engine }) => JSON.parse(engine.store.readReport('voice-latest.json') ?? 'null'));
-    r('GET', '/api/reports/inconsistencies', ({ engine }) => ({ markdown: engine.store.readReport('known-inconsistencies.md') ?? '' }));
-    r('GET', '/api/estimate', ({ engine }) => engine.estimate());
-
-    // --- history & branches
-    r('GET', '/api/history', async ({ engine, query }) => engine.store.repo.log(Number(query.get('limit')) || 100));
-    r('GET', '/api/history/:hash', async ({ engine, params }) => engine.store.repo.show(params.hash));
-    r('POST', '/api/history/revert', ({ engine, body, server }) => server.job('revert', async () => {
-      const hash = assertRef(body.hash, 'commit');
-      const subject = (await engine.store.repo.git.raw(['log', '-1', '--format=%s', hash])).trim();
-      await engine.store.revertCommits([hash], `Revert "${subject}"`);
-      engine.store.reload();
-      return { ok: true };
-    }));
-    r('GET', '/api/branches', async ({ engine }) => engine.store.repo.branches());
-    r('POST', '/api/branches', async ({ engine, body, server }) => (server.assertIdle('start a what-if'), await engine.store.repo.createBranch(body.name), engine.store.reload(), { ok: true }));
-    r('POST', '/api/branches/switch', async ({ engine, body, server }) => (server.assertIdle('switch what-ifs'), await engine.store.repo.switchBranch(body.name), engine.store.reload(), { ok: true }));
-    r('POST', '/api/branches/merge', async ({ engine, body, server }) => {
-      server.assertIdle('merge a what-if');
-      const out = await engine.store.repo.merge(body.from);
-      engine.store.reload();
-      return out;
-    });
-    r('DELETE', '/api/branches/:name', async ({ engine, params, server }) => {
-      server.assertIdle('delete a what-if');
-      await engine.store.repo.deleteBranch(params.name);
-      return { ok: true };
-    });
-    r('GET', '/api/branches/compare', async ({ engine, query }) => {
-      const a = query.get('a') ?? 'main';
-      const b = query.get('b') ?? (await engine.store.repo.currentBranch());
-      const files = await engine.store.repo.changedBetween(a, b);
-      const scenes = [...new Set(files.filter((f) => f.startsWith('scenes/')).map((f) => f.split('/')[1]))];
-      return {
-        a,
-        b,
-        files,
-        scenes: await Promise.all(
-          scenes.map(async (id) => ({
-            id,
-            card: { a: await engine.store.repo.readAt(a, `scenes/${id}/card.yaml`), b: await engine.store.repo.readAt(b, `scenes/${id}/card.yaml`) },
-            prose: { a: await engine.store.repo.readAt(a, `scenes/${id}/prose.md`), b: await engine.store.repo.readAt(b, `scenes/${id}/prose.md`) },
-          })),
-        ),
-      };
-    });
-
-    // --- prompts (editable in the app)
-    r('GET', '/api/prompts', ({ engine }) =>
-      AgentName.options.map((name) => {
-        const override = path.join(engine.store.dir, 'prompts', `${name}.md`);
-        return { name, text: loadPrompt(name, engine.store.dir), builtin: builtinPrompt(name), overridden: fs.existsSync(override) };
-      }),
-    );
-    r('PUT', '/api/prompts/:name', async ({ engine, params, body }) => {
-      if (!AgentName.safeParse(params.name).success) throw new HttpError(404, `no agent "${params.name}"`);
-      engine.store.savePrompt(params.name, body.reset ? null : String(body.text));
-      await engine.store.commit(`${body.reset ? 'Reset' : 'Edit'} ${params.name} prompt`);
-      return { ok: true };
-    });
-
-    // --- export
-    r('GET', '/api/export', ({ engine, query }) => {
-      const format = query.get('format') ?? 'md';
-      if (!EXPORT_FORMATS.has(format)) throw new HttpError(400, `unknown export format "${format}"`);
-      return exportManuscript(engine.store, format as 'md' | 'docx' | 'epub');
-    });
+    registerDictationRoutes(r);
+    registerInterviewsRoutes(r);
+    registerResearchRoutes(r);
+    registerManuscriptRoutes(r);
+    registerRippleRoutes(r);
+    registerPlanningRoutes(r);
+    registerStyleRoutes(r);
+    registerEditorialRoutes(r);
+    registerHistoryRoutes(r);
   }
 }
 
@@ -1085,3 +501,7 @@ export function hasPandoc(): boolean {
 
 export { projectSnapshot, sceneDetail };
 export { exportManuscript, manuscriptMarkdown } from './export.js';
+
+export { HttpError } from './routes.js';
+
+export type { Handler } from './routes.js';
