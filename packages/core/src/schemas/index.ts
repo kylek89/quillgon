@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { TraitValues } from '../character-fields.js';
+import { StoryStartPolicy } from '../story-start-fields.js';
 import { PassageCitation } from '../source-fields.js';
 
 /**
@@ -215,6 +216,7 @@ export const EncounterPlan = z.object({
 export type EncounterPlan = z.infer<typeof EncounterPlan>;
 
 export const Book = z.object({
+  start_policy: StoryStartPolicy.optional(),
   provider_routes: z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9-]*$/), TaskRoute).optional(),
   book_id: z.uuid().optional(),
   forked_from: z.uuid().optional(),
@@ -450,6 +452,7 @@ export const Mention = z.object({ character: Id, fact: Id });
 export type Mention = z.infer<typeof Mention>;
 
 export const SceneCard = z.object({
+  start_policy: StoryStartPolicy.optional(),
   story_time: StoryRange.optional(),
   encounter: EncounterPlan.optional(),
   id: Id,

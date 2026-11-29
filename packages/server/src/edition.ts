@@ -1,8 +1,14 @@
 import { approvalCandidate, approvedEdition, boundedCitation, readApprovedRevision, readAtPosition, readerEvidence, readingIndex } from '@quillgon/core';
 import { Binary, type RegisterRoute } from './routes.js';
+import { acceptExploration, explorationSource, saveExploration, sceneApproval, setStoryStart } from '@quillgon/core';
 import { exportApproved, publicationForm, PublicationFormat, publicationTypes, savePublicationSettings } from './publication.js';
 
 export function registerEditionRoutes(route: RegisterRoute) {
+  route('GET','/api/edition/scenes/:id/review',({ engine,params }) => sceneApproval(engine.store,params.id));
+  route('PUT','/api/edition/scenes/:id/start',({ engine,params,body }) => setStoryStart(engine.store,params.id,body));
+  route('POST','/api/edition/scenes/:id/explore',({ engine,params,body }) => saveExploration(engine.store,params.id,body));
+  route('POST','/api/edition/scenes/:id/explore/:draft',({ engine,params,body }) => acceptExploration(engine.store,params.id,params.draft,body.revision));
+  route('GET','/api/edition/scenes/:id/explore/:draft',({ engine,params }) => explorationSource(engine.store,params.id,params.draft));
   route('GET', '/api/edition', ({ engine }) => approvedEdition(engine.store.dir));
   route('GET', '/api/reading', ({ engine, query }) => readingIndex(engine.store.dir, query.get('edition') || undefined));
   route('GET', '/api/reading/scenes/:id', ({ engine, params, query }) =>

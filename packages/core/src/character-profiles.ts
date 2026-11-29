@@ -41,6 +41,11 @@ function effective(character: CharacterEntry, initial: TraitValues, order: strin
   return result;
 }
 
+export function enteringCharacterTraits(p: Project, id: string, scene: string, order: string[]) {
+  const character = p.characters.get(id)!;
+  return effective(character,baseline(character,p.book.kind === 'novel'),order,scene);
+}
+
 export function characterProfile(p: Project, id: string, scene?: string) {
   const character = p.characters.get(id);
   if (!character) throw new Error('Unknown character ' + id);

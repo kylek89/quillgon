@@ -11,11 +11,15 @@ import { obligationsForScene } from './obligations.js';
 import { styleRules } from './style-sheet.js';
 import { BUDGET, clip, storySoFar, wordsPerScene } from './scope.js';
 import { writerChoices } from './planning-choices.js';
+import { storyStart } from './story-start.js';
 
 export function sceneCastDirection(p: Project, scene: string, card: SceneCard, order = profileSceneOrder(p)) {
+  const policy = card.start_policy ?? p.book.start_policy;
+  if (policy && !policy.useCharacters) return { voices: [] };
+  if (policy) order = storyStart(p,scene).order;
   const voices = sceneCharacterVoices(p, scene, [card.pov, ...card.characters], order);
   const descriptions = sceneCharacterDescriptions(p, scene, card.characters, card.pov, order);
-  const claims = writerClaims(p, scene, card.pov);
+  const claims = policy ? [] : writerClaims(p, scene, card.pov);
   return { voices, ...(descriptions.length ? { character_profiles: descriptions } : {}), ...(claims.length ? { claims } : {}) };
 }
 
@@ -29,6 +33,19 @@ export function writerContext(p: Project, sceneId: string, index: ProjectIndex |
   const scene = p.scenes.get(sceneId);
   if (!scene) throw new Error(`unknown scene "${sceneId}"`);
   const card = scene.card;
+  if (card.start_policy || p.book.start_policy) {
+    const { receipt } = storyStart(p,sceneId);
+    const previous = receipt.from && receipt.policy.usePassage ? readApprovedRevision(p.dir,receipt.from.revision) : null;
+    return {
+      intent: p.intent, book: { title: p.book.title,pov_mode: p.book.pov_mode,tense: p.book.tense },card,
+      ...(card.encounter && p.book.kind === 'novel' && p.book.encounter_planner?.enabled ? { encounter_settings: p.book.encounter_planner } : {}),
+      story_so_far: receipt.policy.facts, previous_prose: previous ? previous.passage.slice(-6200) : null,
+      recent_cards: [], states: [], ...sceneCastDirection(p,sceneId,card), threads: [], facts: [], similar_scenes: [],
+      target_words: wordsPerScene(p), style_samples: clip(p.style.samples,BUDGET.styleSamples), style_rules: styleRules(p),
+      banned_patterns: p.style.banned.map(b => b.source), obligations: { plant: [],pay: [],keep_open: [] },
+      planning_choices: writerChoices(p.dir,sceneId),
+    };
+  }
   const storyOrder = profileSceneOrder(p);
   const priorWorld = new Set(storyOrder.slice(0, storyOrder.indexOf(sceneId)));
   const priorReading = order.slice(0, Math.max(0, idx));

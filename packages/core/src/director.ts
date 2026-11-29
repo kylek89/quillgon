@@ -10,6 +10,7 @@ import { applyFileTransaction, atomicText, currentFile } from './file-transactio
 import { sceneCastDirection } from './context.js';
 import { storyChronology } from './chronology.js';
 import { approvedEdition } from './edition.js';
+import { storyStart } from './story-start.js';
 import type { Engine } from './engine/engine.js';
 import type { GraphStore } from './store.js';
 import { hashValue, wordCount } from './util.js';
@@ -131,8 +132,10 @@ export async function directBook(engine: Engine, raw: unknown, trace: Trace) {
       const source = t ? stableTarget(store,t) : null, card = t ? store.scene(t.scene).card : null;
       if (card && (request.mode === 'revise' || request.mode === 'continue') && (card.status === 'locked' || ['prose','both'].includes(card.lock)))
         throw new Error('The scene is locked.');
-      const earlier = t && card ? preceding(store,t.scene,card.pov) : [];
-      const permitted = (c: PassageCitation) => !t || !['scene','approved','card'].includes(c.kind) || earlier.includes(c.key);
+      const boundary = t && (card?.start_policy || store.book.start_policy) ? storyStart(store.project,t.scene).receipt : null;
+      const earlier = boundary ? (boundary.from && boundary.policy.usePassage ? [boundary.from.scene] : []) : t && card ? preceding(store,t.scene,card.pov) : [];
+      const permitted = (c: PassageCitation) => boundary ? c.kind === 'approved' && earlier.includes(c.key) && c.revision === boundary.from?.revision :
+        !t || !['scene','approved','card'].includes(c.kind) || earlier.includes(c.key);
       const shared = pins.filter(permitted);
       if (request.topic) {
         const topic = pinCurrentSource(store,request.topic.kind,request.topic.key);
@@ -159,10 +162,17 @@ export async function directBook(engine: Engine, raw: unknown, trace: Trace) {
         const goal = t?.words == null ? null : Math.floor((part+1)*t.words/slices.length)-Math.floor(part*t.words/slices.length);
         const target = t && source && card ? {
           scene: t.scene,pov: card.pov,povMode: store.book.pov_mode,tense: store.book.tense,cast: [...new Set([card.pov,...card.characters])],direction: t.direction,
-          character_direction: JSON.stringify(sceneCastDirection(store.project,t.scene,card)).slice(0,3000),
+          character_direction: JSON.stringify({ starting_facts: boundary?.policy.facts,...sceneCastDirection(store.project,t.scene,card) }).slice(0,3000),
           before: source.passage.slice(Math.max(0,range.start-1000),range.start),after: request.mode === 'continue' ? '' : source.passage.slice(range.end,range.end+400),
           passage: editing ? original : (windows[0]?.text ?? '').slice(0,3000),words: goal,sceneLimit: t.sceneLimit } : null;
-        const history = old.filter(o => !t || o.request.targets.length === 1 && o.request.targets[0].scene === t.scene).slice(-3)
+        const history = old.filter(o => {
+          if (!t) return true;
+          const prior = o.request.targets[0];
+          if (boundary || o.request.targets.length !== 1 || prior?.scene !== t.scene || !source || !prior.revision || prior.revision !== source.revision) return false;
+          if (request.mode === 'continue' && (prior.end ?? source.passage.length) > start) return false;
+          return o.replies.every(r => r.citations.every(c => permitted(c) ||
+            c.kind === 'scene' && c.key === t.scene && c.revision === source.revision && (request.mode !== 'continue' || c.end <= start)));
+        }).slice(-3)
           .flatMap(o => [o.request.message.slice(0,700),o.replies[0]?.answer.slice(0,700) ?? '']);
         const input = DirectorInput.parse({ mode: request.mode,message: request.message,options: request.options,target,history,
           sources: windows.map((w,i) => ({ slot: i+1,title: w.title,text: w.text })) });

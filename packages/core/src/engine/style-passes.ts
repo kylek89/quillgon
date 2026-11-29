@@ -1,7 +1,7 @@
 import type { AgentSuite, SpanEdit, VoiceFlag } from '../agents/contracts.js';
 import type { GraphStore } from '../store.js';
 import { sceneCharacterVoices } from '../character-profiles.js';
-import { dialogue } from '../context.js';
+import { dialogue, sceneCastDirection } from '../context.js';
 import { findBannedPatterns, type BannedHit } from '../style.js';
 import { applyFixes, checkStyle, styleCheckOptions, type StyleViolation } from '../style-check.js';
 import { styleRules } from '../style-sheet.js';
@@ -74,7 +74,7 @@ export async function runStylePasses(
   const card = store.scene(sceneId).card;
   const sheet = p.style.sheet;
   const checkOpts = styleCheckOptions(p);
-  const voices = sceneCharacterVoices(p, sceneId, [card.pov, ...card.characters]);
+  const voices = card.start_policy || p.book.start_policy ? sceneCastDirection(p,sceneId,card).voices : sceneCharacterVoices(p, sceneId, [card.pov, ...card.characters]);
   checkOpts.samples = [checkOpts.samples, ...voices.flatMap(v => v.voice.sample_lines)].filter(Boolean).join('\n');
   const check = (t: string) => checkStyle(t, sheet, checkOpts);
   const strongTells = (t: string) => (sheet.tells === 'off' ? 0 : findTells(t, { samples: checkOpts.samples, kind: checkOpts.kind, allow: sheet.allow }).filter((x) => x.strength === 'strong').length);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SceneVersions } from './scene-versions';
+import { SceneApproval } from './scene-approval';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -53,6 +54,7 @@ export function SceneEditor({ id }: { id: string }) {
   const [review, setReview] = useState<ProseReview | null>(null);
   const [facts, setFacts] = useState<ExtractionResult['diff'] | null>(null);
   const [styleOpen, setStyleOpen] = useState(false);
+  const [approvalOpen,setApprovalOpen] = useState(false);
   const [inspector, setInspector] = useState(() => loadPref('sceneInspector', false));
   const bookDir = p?.dir;
   useEffect(() => { if (bookDir) savePref(`lastScene:${bookDir}`, id); }, [bookDir, id]);
@@ -281,8 +283,10 @@ export function SceneEditor({ id }: { id: string }) {
     });
 
   const approve = () =>
-    withBusy('Approving', async () => {
-      await post(`/scenes/${id}/status`, { status: card.status === 'approved' ? 'draft' : 'approved' });
+    withBusy('Opening approval', async () => {
+      await saveProseFirst();
+      if (cardDirty) throw new Error('Save your scene card edits before reviewing its starting state.');
+      setApprovalOpen(true);
     });
 
   const remove = async () => {
@@ -487,7 +491,7 @@ export function SceneEditor({ id }: { id: string }) {
             </>
           ) : null}
           <Button size="sm" variant="ghost" icon={card.status === 'approved' ? <BookOpenCheck /> : <Check />} onClick={approve} disabled={!!busy || card.status === 'locked'}>
-            {card.status === 'approved' ? 'Approved' : 'Approve'}
+            {card.status === 'approved' ? 'Review approval' : 'Approve'}
           </Button>
           <Button size="sm" variant="ghost" iconOnly icon={card.lock === 'none' ? <LockOpen /> : <Lock />} tip={card.lock === 'none' ? 'Lock card and prose' : 'Unlock'} onClick={() => setLock(card.lock === 'none' ? 'both' : 'none')} disabled={!!busy} />
           {p.life && detail.prose && (
@@ -613,6 +617,7 @@ export function SceneEditor({ id }: { id: string }) {
         </Dialog>
       )}
 
+      {approvalOpen && <SceneApproval scene={id} onClose={() => setApprovalOpen(false)} onAccepted={() => { void load(); refresh(); }} />}
       {review && <ProseReviewDialog review={review} onClose={() => setReview(null)} onDone={() => (setReview(null), load(), refresh())} />}
 
       {facts && (
