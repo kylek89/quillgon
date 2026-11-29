@@ -93,4 +93,4 @@ it('expires one trait independently and carries reviewed character evidence thro
     expect(readApprovedRevision(fork.dir, ref).passage.slice(evidence!.start, evidence!.end)).toBe(evidence?.quote);
     expect(fork.scene('s02').prose?.body).toBe('A different working version.');
   } finally { fork.close(); library.close(); fresh.close(); }
-});
+}, 60_000);

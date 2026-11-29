@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { approvedEdition, readApprovedRevision, saveStoryEvent, setSceneTime, storyLedger, writerContext } from '@quillgon/core';
-import { fixtureEngine } from './helpers.js';
+import { approvedEdition, GraphStore, readApprovedRevision, saveStoryEvent, setSceneTime, storyLedger, writerContext } from '@quillgon/core';
+import { copyFixture } from '../../core/test/helpers.js';
 
 it('keeps an off-page event, a later disclosure and two characters’ knowledge independent across a flashback', async () => {
-  const { store } = await fixtureEngine();
+  const store = GraphStore.open(copyFixture(), { memoryIndex: true });
   store.saveTimeline({ events: [] });
   const p = store.project;
   const date = (id: string, start: string, end = '') => setSceneTime(store, id, {
@@ -36,4 +36,5 @@ it('keeps an off-page event, a later disclosure and two characters’ knowledge 
   await expect(saveStoryEvent(store, { id, basis: early.basis, when: 'Day 2', description: early.description, placement })).rejects.toThrow('changed');
   store.reload();
   expect(storyLedger(store.project).events.find(e => e.id === id)?.placement?.evidence?.revision).toBe(revision);
+  store.close();
 });

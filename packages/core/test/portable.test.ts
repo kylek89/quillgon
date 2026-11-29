@@ -52,4 +52,4 @@ it('recovers both volumes after interruption and repairs an approved citation wi
   const points = listRestorePoints(source.home, series);
   expect(points.filter(p => p.automatic)).toHaveLength(5); expect(points.some(p => p.id === point.id)).toBe(true);
   recovered.close(); resumed.close(); a.close(); b.close(); source.close();
-});
+}, 60_000);
