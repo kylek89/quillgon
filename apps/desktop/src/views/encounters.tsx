@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { EncounterCoverage, EncounterPlan, EncounterProposal, EncounterSettings, encounterDraft } from '@quillgon/core';
+import type { ApprovedRevision } from '@quillgon/core';
 import { Button, Field } from '../components/ui';
 import { get, post, put } from '../lib/api';
 import { useApp } from '../lib/app';
@@ -83,6 +84,7 @@ function EncounterWorkspace({ project }: { project: Snapshot }) {
         {!chapters.length && <p>Add a chapter in Build to start planning.</p>}
         {!!coverage?.unplaced.length && <p>Unplaced scenes · {coverage.unplaced.map(id => coverage.cards.find(c => c.id === id)?.title || id).join(', ')}</p>}
       </section>
+      {coverage && <ApprovedCoverage coverage={coverage} />}
       {!!chapters.length && <fieldset className="stack" disabled={busy}>
         <legend>Plan an encounter</legend>
         <Field label="Chapter"><select className="select" value={chapter} onChange={e => setChapter(e.target.value)}>
@@ -117,6 +119,33 @@ function EncounterWorkspace({ project }: { project: Snapshot }) {
       </section>}
     </>}
   </div>;
+}
+
+function ApprovedCoverage({ coverage }: { coverage: EncounterCoverage }) {
+  const [revision, setRevision] = useState('');
+  const [passage, setPassage] = useState<ApprovedRevision | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let current = true;
+    setPassage(null); setError('');
+    if (revision) get<ApprovedRevision>('/edition/revisions/' + revision).then(
+      r => { if (current) setPassage(r); }, e => { if (current) setError(message(e)); });
+    return () => { current = false; };
+  }, [revision]);
+  return <section className="stack"><h3>Approved manuscript coverage</h3>
+    {coverage.approvedWindows.length ? <ul>{coverage.approvedWindows.map(w => <li key={w.first}>
+      Chapter {w.start}{w.end !== w.start ? '–' + w.end : ''} · {w.scenes.length ? w.scenes.map(id => {
+        const receipt = coverage.approved[id];
+        return <Button key={id} onClick={() => setRevision(receipt.revision)}>{receipt.title || id}</Button>;
+      }) : 'Uncovered'}
+    </li>)}</ul> : <p>Approve a scene revision to see its chapter coverage.</p>}
+    {error && <p role="alert">{error}</p>}
+    {passage && <article className="card stack"><h4>{passage.card.title}</h4>
+      <p>Approved in chapter {passage.chapterNumber} · {passage.chapterTitle}</p>
+      <p>{passage.card.encounter?.purpose}</p><div className="prose" style={{ whiteSpace: 'pre-wrap' }}>{passage.passage}</div>
+      <Button onClick={() => setRevision('')}>Close approved passage</Button>
+    </article>}
+  </section>;
 }
 
 type Goals = EncounterPlan['goals'];
@@ -166,6 +195,10 @@ function ScenePlan({ card, project, onSave }: { card: EncounterCoverage['cards']
     {draft && <div className="stack"><h4>Draft comparison</h4><p>{draft.plan.purpose}</p><div className="prose" style={{ whiteSpace: 'pre-wrap' }}>{draft.passage}</div>
       <Field label="What changed between the participants?"><textarea className="textarea" maxLength={2000} value={observation} onChange={e => setObservation(e.target.value)} /></Field>
       {draft.observation && !draft.current && <p>This observation belongs to an earlier draft or plan.</p>}
+      {draft.approval && <div><Button onClick={() => act(async () => {
+        await post('/edition/scenes/' + card.id + '/approve', { revision: draft.approval });
+        await onSave(); setNotice('This exact passage is in the approved manuscript.');
+      })}>Approve this passage</Button></div>}
       <div><Button disabled={!observation.trim()} onClick={() => act(async () => {
         await put(url + '/review', { basis: draft.basis, observation }); setDraft({ ...draft, current: true, observation }); setNotice('Draft review saved.');
       })}>Save draft review</Button></div>

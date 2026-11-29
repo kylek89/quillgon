@@ -11,9 +11,11 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 
 ## B. Authoring and the erotic scene planner
 
-- [ ] QG-EP-027. Enable the planner per adult novel. Mark existing cards, count rolling chapter coverage, expose unplaced cards, compare encounter options, save the chosen reason, and pass purpose and boundaries to the writer. Exercise repeated chapter names and out-of-order planning. Verify the approved coverage view with batch C. Include participant goals and a post-draft review of the intended relationship change.
+- [ ] QG-EP-029. Expand character dossiers with physical stats, appearance, personality, psychological profiles and a distinct dialogue voice per character. Track changes to these traits at scene boundaries and compare the entering and leaving character. Verify older bios, unit-preserving edits, multiple speakers, and earlier scenes insulated from later changes in Docker.
+
+- [x] QG-EP-027. Enable the planner per adult novel. Mark existing cards, count rolling chapter coverage, expose unplaced cards, compare encounter options, save the chosen reason, and pass purpose and boundaries to the writer. Exercise repeated chapter names and out-of-order planning. Verify the approved coverage view with batch C. Include participant goals and a post-draft review of the intended relationship change.
   - [x] Working-outline planning and coverage, participant goals, writer integration, and revision-aware draft comparison.
-  - [ ] Reopen the immutable approved passage and compare its coverage with the current outline.
+  - [x] Reopen the immutable approved passage and compare its coverage with the current outline.
 
 ## C. Library, editions, and recovery
 
@@ -56,6 +58,8 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 ## Batch verification log
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
+
+- Batch B and the first edition feature from C. Docker passed both type checks and the expanded planner regressions. Chromium approved a passage, removed its working designation and reopened the original purpose and text from approved coverage. The integration test also changed the prose itself, reloaded the book and verified that both editions survived under the correct chapter ID.
 
 - Batch A, hook cleanup. Docker passed ESLint with a zero-warning threshold, both type checks, 290 offline tests (one live test skipped), and the Chromium authoring flow including the encounter planner. The first [Windows and Linux CI run](https://github.com/kylek89/quillgon/actions/runs/46220563248) passed all four jobs. The second fresh Windows run is tracked on the implementation branch.
 

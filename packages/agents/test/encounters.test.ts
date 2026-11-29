@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { adoptEncounter, cardHash, configureEncounters, designateEncounter, encounterCoverage, encounterDraft, proposeEncounter, reviewEncounterDraft, writerContext } from '@quillgon/core';
+import { approvedEdition, readApprovedRevision } from '@quillgon/core';
 import { writer } from '../src/agents/writer/index.js';
 import { fixtureEngine } from './helpers.js';
 
@@ -29,6 +30,9 @@ it('plans in the second recurring chapter, carries its purpose to the writer and
   await engine.pipeline.writeScene(id, { style: false });
   const draft = encounterDraft(engine, id)!;
   expect(draft.passage.length).toBeGreaterThan(0);
+  engine.pipeline.approve([id]);
+  const accepted = approvedEdition(store.dir).accepted[id];
+  expect(accepted.revision).toBe(draft.approval);
   await reviewEncounterDraft(engine, id, { basis: draft.basis, observation: 'The two characters kept their promise.' });
   expect(encounterDraft(engine, id)?.current).toBe(true);
   store.saveProse(id, draft.passage + ' The letter arrived.', 'author');
@@ -37,6 +41,13 @@ it('plans in the second recurring chapter, carries its purpose to the writer and
   const base = cardHash(store.scene(id).card);
   await designateEncounter(engine, id, { base, plan: null });
   expect(encounterCoverage(store.project).windows.map(w => w.scenes)).toEqual([[], []]);
+  store.reload();
+  expect(encounterCoverage(store.project).approvedWindows.map(w => w.scenes)).toEqual([[id], [id]]);
+  const approved = readApprovedRevision(store.dir, accepted.revision);
+  expect(approved.passage).toBe(draft.passage);
+  expect(approved.card.encounter?.reason).toBe(adopt.reason);
+  expect(approved.chapter).toBe(request.chapter);
+  expect(store.scene(id).prose?.body).not.toBe(approved.passage);
   await expect(designateEncounter(engine, id, { base, plan: null })).rejects.toThrow('changed');
   const unplaced = store.scene('s02').card;
   await designateEncounter(engine, unplaced.id, { base: cardHash(unplaced), plan: { purpose: 'They agree to wait.', goals: [], reason: '' } });

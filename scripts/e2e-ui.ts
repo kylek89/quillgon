@@ -204,6 +204,19 @@ try {
   await page.getByRole('button', { name: 'Remove designation' }).click();
   await page.getByText('Scene plan saved.', { exact: true }).waitFor();
   step('encounter planner: enabled, compared two options, adopted in chapter two and removed designation after reload');
+  const written = proj.scenes[0];
+  await page.getByLabel('Review an existing scene').selectOption(written.id);
+  await page.getByLabel('Intended relationship or plot change').fill('They choose to trust one another.');
+  await page.getByRole('button', { name: 'Save encounter designation' }).click();
+  await page.getByRole('button', { name: 'Compare draft with plan' }).click();
+  await page.getByRole('button', { name: 'Approve this passage' }).click();
+  await page.getByText('This exact passage is in the approved manuscript.').waitFor();
+  await page.getByRole('button', { name: 'Remove designation' }).click();
+  await page.getByRole('button', { name: 'Save encounter designation' }).waitFor();
+  const approved = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Approved manuscript coverage' }) }).last();
+  await approved.getByRole('button', { name: written.card.title, exact: true }).first().click();
+  await approved.getByText('They choose to trust one another.', { exact: true }).waitFor();
+  step('approved encounter: opened the original passage and purpose after removing the working designation');
 } catch (e) {
   await page.screenshot({ path: path.join(os.tmpdir(), 'e2e-failure.png') });
   if (errors.length) console.error('Page errors:\n' + errors.join('\n'));

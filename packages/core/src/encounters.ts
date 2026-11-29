@@ -6,6 +6,7 @@ import { paths, type Project } from './project.js';
 import { EncounterPlan, EncounterSettings, Id, SceneCard } from './schemas/index.js';
 import { hashValue } from './util.js';
 import { cardHash, proseHash } from './sync.js';
+import { approvalCandidate, approvedEdition } from './edition.js';
 
 const Request = z.object({
   chapter: Id, direction: z.string().trim().max(2000),
@@ -13,17 +14,23 @@ const Request = z.object({
 });
 export type EncounterRequest = z.infer<typeof Request>;
 
-export function encounterCoverage(p: Project) {
-  const chapters = p.structure.acts.flatMap(a => a.chapters);
-  const placed = new Set(chapters.flatMap(c => c.scenes));
-  const marked = (id: string) => !!p.scenes.get(id)?.card.encounter;
-  const width = Math.min(p.book.encounter_planner?.interval ?? 2, chapters.length);
-  const windows = chapters.slice(0, chapters.length - width + 1).map((chapter, i) => {
+function rollingCoverage(chapters: { id: string; scenes: string[] }[], interval: number, marked: (id: string) => boolean) {
+  const width = Math.min(interval, chapters.length);
+  return chapters.slice(0, chapters.length - width + 1).map((chapter, i) => {
     const group = chapters.slice(i, i + width);
     return { first: chapter.id, last: group[group.length - 1].id, start: i + 1, end: i + width, scenes: group.flatMap(c => c.scenes.filter(marked)) };
   });
+}
+
+export function encounterCoverage(p: Project) {
+  const chapters = p.structure.acts.flatMap(a => a.chapters);
+  const placed = new Set(chapters.flatMap(c => c.scenes));
+  const interval = p.book.encounter_planner?.interval ?? 2;
+  const windows = rollingCoverage(chapters, interval, id => !!p.scenes.get(id)?.card.encounter);
+  const edition = approvedEdition(p.dir);
+  const approvedWindows = rollingCoverage(edition.chapters, interval, id => !!edition.accepted[id]?.encounterPurpose);
   const cards = [...p.scenes.values()].map(({ id, card }) => ({ id, title: card.title, plan: card.encounter, base: cardHash(card), characters: card.characters, pov: card.pov }));
-  return { windows, cards, unplaced: cards.filter(c => !placed.has(c.id)).map(c => c.id) };
+  return { windows, cards, approvedWindows, approved: edition.accepted, unplaced: cards.filter(c => !placed.has(c.id)).map(c => c.id) };
 }
 export type EncounterCoverage = ReturnType<typeof encounterCoverage>;
 
@@ -112,7 +119,8 @@ export function encounterDraft(engine: Engine, id: string) {
   if (!card.encounter || !prose) return null;
   const basis = hashValue([card.encounter, proseHash(prose.body), settings.explicitness, settings.boundaries]);
   const review = prose.meta.encounter_review;
-  return { plan: card.encounter, passage: prose.body, basis, observation: review?.observation ?? '', current: review?.basis === basis };
+  const approval = engine.store.places().has(id) ? approvalCandidate(engine.store.project, id).revision : null;
+  return { plan: card.encounter, passage: prose.body, basis, approval, observation: review?.observation ?? '', current: review?.basis === basis };
 }
 
 export async function reviewEncounterDraft(engine: Engine, id: string, value: unknown) {

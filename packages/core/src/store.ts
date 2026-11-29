@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { pinApprovedPassage } from './edition.js';
 import path from 'node:path';
 import {
   Book,
@@ -147,10 +149,18 @@ export class GraphStore {
 
   // --------------------------------------------------------------- low-level write
 
-  private write(rel: string, text: string) {
+  private write(rel: string, text: string, atomic = false) {
     const abs = path.join(this.dir, rel);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
-    fs.writeFileSync(abs, text);
+    if (atomic) {
+      const temporary = abs + '.' + randomUUID() + '.tmp';
+      try {
+        fs.writeFileSync(temporary, text, { flag: 'wx' });
+        fs.renameSync(temporary, abs);
+      } finally {
+        fs.rmSync(temporary, { force: true });
+      }
+    } else fs.writeFileSync(abs, text);
     this.dirty.set(rel, ++this.writeSeq);
   }
 
@@ -404,6 +414,9 @@ export class GraphStore {
   setSceneStatus(id: string, patch: { status?: SceneCard['status']; lock?: SceneCard['lock'] }) {
     const entry = this.scene(id);
     const card = { ...entry.card, ...patch };
+    if (patch.status === 'approved' && entry.prose?.body.trim() && this.places().has(id)) {
+      pinApprovedPassage(this.project, id, (file, body) => this.write(file, body, true));
+    }
     this.saveCard(card);
     if (entry.prose && patch.status) {
       entry.prose.meta.status = patch.status;
