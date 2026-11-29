@@ -602,13 +602,22 @@ try {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Models and cost', exact: true }).click();
     const connections = page.getByRole('region', { name: 'Provider connections' });
+    await page.getByRole('button', { name: 'OpenAI API', exact: true }).click();
+    const savingTiers = page.waitForResponse(response => response.url().endsWith('/api/providers/models') && response.request().method() === 'PUT');
+    await page.getByRole('button', { name: 'Save models', exact: true }).click();
+    const tierResponse = await savingTiers;
+    const savedTiers = await tierResponse.json();
+    if (!tierResponse.ok() || savedTiers.models.frontier.provider !== 'openai') throw new Error('Could not save OpenAI base tiers: ' + JSON.stringify(savedTiers));
     await connections.getByRole('button', { name: 'Add connection' }).waitFor();
     if (await connections.getByText(/vault|passphrase/i).count()) throw new Error('Provider setup unexpectedly requires a passphrase.');
     await connections.getByRole('button', { name: 'Add connection' }).click();
     await connections.getByLabel('Provider', { exact: true }).selectOption({ label: 'Open Router' });
     if (await connections.getByLabel('Connection name').inputValue() !== 'Open Router') throw new Error('Expected the named Open Router preset');
-    await connections.getByLabel('Provider', { exact: true }).selectOption('openai-compatible');
-    await connections.getByLabel('Connection name').fill('Open Router');
+    await connections.getByLabel('Connection model').fill('fixture-router');
+    await connections.getByRole('button', { name: 'Save connection' }).click();
+    await connections.getByRole('button', { name: 'Add connection' }).click();
+    await connections.getByLabel('Provider', { exact: true }).selectOption({ label: 'Custom' });
+    await connections.getByLabel('Connection name').fill('Lenovo PXG');
     await connections.getByLabel('Provider base URL').fill('http://127.0.0.1:' + (modelServer.address() as { port: number }).port + '/v1');
     await connections.getByLabel('Connection model').fill('fixture-editor');
     await connections.getByLabel('Connection API key').fill('fixture-browser-key');
@@ -618,7 +627,7 @@ try {
     await connections.getByText('1 available model', { exact: true }).click();
     await connections.getByText('fixture-editor', { exact: true }).waitFor();
     await connections.getByLabel('Task', { exact: true }).selectOption('write');
-    await connections.getByLabel('Primary connection').selectOption({ label: 'Open Router' });
+    await connections.getByLabel('Primary connection').selectOption({ label: 'Lenovo PXG' });
     await connections.getByRole('button', { name: 'Save task route' }).click();
     await connections.getByText('Task route saved for all books.', { exact: true }).waitFor();
     await page.reload();
@@ -628,9 +637,30 @@ try {
     await connections.getByLabel('Primary connection').selectOption({ label: 'Open Router' });
     await connections.getByRole('button', { name: 'Save task route' }).click();
     await connections.getByText('Task route saved for all books.', { exact: true }).waitFor();
+    const tiers = page.getByRole('region', { name: 'Model tiers for all books' });
+    const table = tiers.getByRole('table', { name: 'Default provider and model by tier' });
+    for (const tier of ['frontier', 'mid', 'small', 'reader']) {
+      const row = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: new RegExp('^' + tier + '$', 'i') }) });
+      await row.getByRole('cell', { name: 'Open Router', exact: true }).waitFor();
+      await row.getByRole('cell', { name: 'fixture-router', exact: true }).waitFor();
+    }
+    await tiers.getByText('Task-specific connections (1)').click();
+    await tiers.getByText('write · Lenovo PXG · fixture-editor', { exact: true }).waitFor();
+    const baseTierSettings = page.getByRole('main').getByText('Edit base tier settings', { exact: true });
+    await baseTierSettings.waitFor();
+    if (await page.getByRole('button', { name: 'OpenAI API', exact: true }).isVisible())
+      throw new Error('Overridden base tiers should be inside the collapsed base settings');
+    await baseTierSettings.click();
+    if (await page.getByLabel('Provider', { exact: true }).first().inputValue() !== 'openai')
+      throw new Error('Routed display overwrote the saved base tiers');
+    await baseTierSettings.click();
+    await connections.getByLabel('Primary connection').selectOption({ label: 'Lenovo PXG' });
+    await connections.getByRole('button', { name: 'Save task route' }).click();
+    await table.getByRole('row', { name: /frontier Lenovo PXG · Custom fixture-editor/i }).waitFor();
+    step('model tiers: showed the routed provider, task exception and local model while preserving the OpenAI base tiers');
     await page.getByRole('button', { name: 'Library', exact: true }).click();
     await newBook.click();
-    await setup.getByText('Open Router · fixture-editor', { exact: true }).waitFor();
+    await setup.getByText('Lenovo PXG · fixture-editor', { exact: true }).waitFor();
     await setup.getByLabel('Title', { exact: true }).fill('Shared model test');
     await setup.getByRole('button', { name: 'Create book' }).click();
     await page.waitForURL('**/#/build');

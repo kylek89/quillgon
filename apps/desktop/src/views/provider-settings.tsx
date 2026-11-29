@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ConnectionKind, PublicProfile, TaskRoute } from '@quillgon/core';
+import { ModelTier } from '@quillgon/core/schemas';
 import { Button, Field } from '../components/ui';
 import { get, post, put } from '../lib/api';
 import { useApp } from '../lib/app';
@@ -12,9 +13,13 @@ interface Settings {
 type Probe = { at: string; outcome: string; models: string[]; endpoint: string | null; model: string | null };
 const openRouterEndpoint = 'https://openrouter.ai/api/v1';
 type ProviderChoice = ConnectionKind | 'openrouter';
-const kindLabels: Record<ProviderChoice,string> = { openrouter: 'Open Router', openai: 'OpenAI', anthropic: 'Anthropic', 'openai-compatible': 'OpenAI-compatible', codex: 'Codex subscription' };
+const kindLabels: Record<ProviderChoice,string> = { openrouter: 'Open Router', openai: 'OpenAI', anthropic: 'Anthropic', 'openai-compatible': 'Custom', codex: 'Codex subscription' };
+function providerChoice(profile: PublicProfile): ProviderChoice {
+  return profile.provider === 'openai-compatible' && profile.endpoint === openRouterEndpoint ? 'openrouter' : profile.provider;
+}
+
 function Connection({ profile, done, cancel }: { profile?: PublicProfile; done: (id: string) => void; cancel: () => void }) {
-  const originalProvider = profile?.provider === 'openai-compatible' && profile.endpoint === openRouterEndpoint ? 'openrouter' : profile?.provider ?? 'openai-compatible';
+  const originalProvider = profile ? providerChoice(profile) : 'openai-compatible';
   const [name, setName] = useState(profile?.name ?? ''), [provider, setProvider] = useState<ProviderChoice>(originalProvider);
   const [endpoint, setEndpoint] = useState(profile?.endpoint ?? ''), [model, setModel] = useState(profile?.model ?? '');
   const [inputRate, setInputRate] = useState(String(profile?.price_in ?? '')), [outputRate, setOutputRate] = useState(String(profile?.price_out ?? ''));
@@ -39,7 +44,7 @@ function Connection({ profile, done, cancel }: { profile?: PublicProfile; done: 
     <Field label="Connection name"><input className="input" value={name} onChange={e => setName(e.target.value)} /></Field>
     <Field label="Provider"><select className="select" value={provider} onChange={e => chooseProvider(e.target.value as ProviderChoice)}>
       {Object.entries(kindLabels).map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select></Field>
-    {provider !== 'codex' && provider !== 'openrouter' && <Field label="Provider base URL" hint={provider === 'openai-compatible' ? 'Enter the endpoint for this connection.' : 'Leave blank for the provider’s standard endpoint.'}>
+    {provider !== 'codex' && provider !== 'openrouter' && <Field label="Provider base URL" hint={provider === 'openai-compatible' ? 'Enter the base URL of your OpenAI-compatible server, including its API path.' : 'Leave blank for the provider’s standard endpoint.'}>
       <input className="input" value={endpoint} onChange={e => setEndpoint(e.target.value)} /></Field>}
     <Field label="Connection model"><input className="input" value={model} onChange={e => setModel(e.target.value)} /></Field>
     {provider !== 'codex' && <details><summary>Token pricing</summary>
@@ -79,6 +84,34 @@ function Routes({ settings, reload }: { settings: Settings; reload: () => void }
   </fieldset>;
 }
 
+function RoutedModelTiers({ settings, offline }: { settings: Settings; offline: boolean }) {
+  const { assigned, profiles } = settings;
+  const profileFor = (id: string) => profiles.find(p => p.id === id);
+  const primary = profileFor(assigned.default.primary);
+  const provider = primary ? kindLabels[providerChoice(primary)] : '';
+  const overrides = Object.entries(assigned).filter(([task]) => task !== 'default');
+  return <section className="card stack" aria-labelledby="routed-tiers-title">
+    <h3 id="routed-tiers-title">Model tiers for all books</h3>
+    <p className="muted">These tiers use the default connection selected in Task routing.</p>
+    {offline && <p role="status">Studio is running offline. The connections below apply when live models are enabled.</p>}
+    <table className="table" aria-label="Default provider and model by tier">
+      <thead><tr><th scope="col">Tier</th><th scope="col">Provider</th><th scope="col">Model</th></tr></thead>
+      <tbody>{ModelTier.options.map(tier => <tr key={tier}>
+        <th scope="row">{tier}</th>
+        <td>{primary?.name ?? 'Unavailable connection'}{primary && primary.name !== provider && <span className="muted"> · {provider}</span>}</td>
+        <td className="mono">{primary ? primary.model || 'Account default' : 'Unavailable'}</td>
+      </tr>)}</tbody>
+    </table>
+    {assigned.default.fallback && <p>Fallback connection · {profileFor(assigned.default.fallback)?.name ?? 'Unavailable connection'}</p>}
+    {overrides.length > 0 && <details><summary>Task-specific connections ({overrides.length})</summary>
+      <ul>{overrides.map(([task, route]) => {
+        const connection = profileFor(route.primary);
+        return <li key={task}><strong>{task}</strong> · {connection?.name ?? 'Unavailable connection'}{connection && ' · ' + (connection.model || 'Account default')}</li>;
+      })}</ul>
+    </details>}
+  </section>;
+}
+
 export function ProviderSettings() {
   const { project, refresh } = useApp();
   const [settings, setSettings] = useState<Settings | null>(null), [version, setVersion] = useState(0);
@@ -105,7 +138,7 @@ export function ProviderSettings() {
     try { setProbes(await post<Probe[]>('/providers/' + selected + '/probes')); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
-  return <section className="card stack lg" aria-label="Provider connections"><h3>Provider connections</h3>
+  return <><section className="card stack lg" aria-label="Provider connections"><h3>Provider connections</h3>
     <p>Save a connection once and use it across your library. The default applies to every writing task unless you choose a connection for that task.</p>
     {error && <p role="alert">{error}</p>}{settings && <>
       {settings.shared && settings.assigned.default && <p><strong>Default for all books</strong>{' · '}
@@ -121,5 +154,7 @@ export function ProviderSettings() {
             {p.endpoint && <div>{p.endpoint}</div>}{!!p.models.length && <details><summary>{p.models.length} available {p.models.length === 1 ? 'model' : 'models'}</summary><ul>{p.models.map(m => <li key={m}>{m}</li>)}</ul></details>}</li>)}</ul></details>}</>}
       <Routes settings={settings} reload={reload} /><span role="status">{notice}</span>
     </>}
-  </section>;
+  </section>
+    {settings?.assigned.default && <RoutedModelTiers settings={settings} offline={project?.mode === 'offline'} />}
+  </>;
 }

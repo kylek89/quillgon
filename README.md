@@ -182,6 +182,8 @@ Books are stored in local Markdown and YAML files. Connected AI providers receiv
 
 In **Settings → Models and cost**, add a provider connection, then choose it under **Task routing for all books → Default for all books** and save the route. For **Open Router**, choose the named provider, enter your model ID and API key, and save the connection. Existing and new books use the same default, task-specific connections, and model tiers on this installation. The first shared setting you save takes precedence over older settings stored in individual books.
 
+For a local OpenAI-compatible server, choose **Custom**, enter a connection name, its API base URL and the model ID it serves. **Test connection** checks the server’s model list. Under **Model tiers for all books**, each row shows the selected default provider and model. **Edit base tier settings** opens the settings used when a task has no assigned connection and the library has no default connection.
+
 Direct OpenAI access uses the Responses API and the launch environment’s `OPENAI_API_KEY`. The default tier prices below are in USD per million tokens.
 
 | Tier | Default | Used by |

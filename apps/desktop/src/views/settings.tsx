@@ -40,9 +40,9 @@ export function SettingsView({ tab }: { tab?: string }) {
               </button>
             ))}
           </nav>
-          <div>
+          <div className={current === 'models' ? 'stack lg' : undefined}>
             {current === 'book' && <BookSettings />}
-            {current === 'models' && <><ProviderSettings key={p.dir} /><ModelSettings /></>}
+            {current === 'models' && <><ProviderSettings key={p.dir} /><ModelSettings key={p.dir + p.modelSettings.basis} /></>}
             {current === 'style' && <StyleSettings />}
             {current === 'voice' && <VoiceSettings />}
             {current === 'prompts' && <PromptSettings />}
@@ -167,15 +167,15 @@ function ModelSettings() {
   const { project: p } = useApp();
   const save = useSaver();
   const defaults = p!.modelSettings;
-  const [b, setB] = useState(defaults);
-  useEffect(() => setB(defaults), [defaults]);
+  const [edited, setB] = useState<typeof defaults | null>(null);
+  const b = edited ?? defaults;
   const tier = (t: (typeof TIERS)[number]) => ({ ...DEFAULT_MODELS[t], ...(b.models[t] ?? {}) });
   const setTier = (t: (typeof TIERS)[number], patch: object) => setB({ ...b, models: { ...b.models, [t]: { ...tier(t), ...patch } } });
   const offline = tier('frontier').provider === 'offline';
   return (
     <div className="stack lg">
       <details className="card stack" open={!b.provider_routes?.default}>
-        <summary>Model tiers for all books</summary>
+        <summary>{defaults.provider_routes?.default ? 'Edit base tier settings' : 'Model tiers for all books'}</summary>
         <div className="row">
           <Segmented
             value={offline ? 'offline' : TIERS.every((t) => tier(t).provider === 'codex') ? 'codex' : TIERS.every((t) => tier(t).provider === 'openai') ? 'live' : 'custom'}
@@ -208,7 +208,7 @@ function ModelSettings() {
                     <option value="openai">OpenAI Responses API</option>
                     <option value="codex">Codex subscription</option>
                     <option value="anthropic">Anthropic</option>
-                    <option value="openai-compatible">OpenAI-compatible</option>
+                    <option value="openai-compatible">Custom</option>
                   </select>
                 </Field>
                 <Field label="Effort">
