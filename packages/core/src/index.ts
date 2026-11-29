@@ -26,6 +26,7 @@ export * from './character-profiles.js';
 export * from './authorship.js';
 export * from './world.js';
 export * from './book-search.js';
+export * from './retrieval.js';
 export * from './passage-notes.js';
 export * from './story-start-fields.js';
 export * from './story-start.js';

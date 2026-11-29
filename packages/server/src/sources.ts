@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { editWorld,worldCatalog } from '@quillgon/core';
+import { editWorld,worldCatalog,saveContext,getContext,contextHistory,assignContext,assignedContext } from '@quillgon/core';
 import { unzipSync, strFromU8 } from 'fflate';
 import xml from 'xml-js';
 import { z } from 'zod';
@@ -51,6 +51,13 @@ export async function extractAttachment(filename: string, bytes: Buffer, descrip
 }
 export function registerSourceRoutes(route: RegisterRoute) {
   route('GET','/api/world',({ engine }) => worldCatalog(engine.store.dir));
+  route('GET','/api/context',({ engine }) => contextHistory(engine.store));
+  route('POST','/api/context',({ engine,body }) => saveContext(engine.store,body));
+  route('GET','/api/context/:id',({ engine,params }) => {
+    const r = getContext(engine.store,params.id);
+    return { ...r,assigned:r.policy.scene ? assignedContext(engine.store,r.policy.scene).id : null };
+  });
+  route('PUT','/api/context/:id',({ engine,params,body }) => assignContext(engine.store,params.id,body));
   route('PUT','/api/world',({ engine,body }) => editWorld(engine.store,body));
   route('GET','/api/sources',({ engine }) => ({ attachments: attachmentList(engine.store),subjects: attachmentSubjects(engine.store) }));
   route('GET','/api/sources/search',({ engine,query }) => searchAttachments(engine.store,query.get('q') ?? ''));

@@ -182,6 +182,7 @@ export type EncounterOptions = z.infer<typeof EncounterOptions>;
 // ------------------------------------------------------------------ writer
 
 export const WriterInput = z.object({
+  context_sources: z.array(z.object({ title:z.string(),passage:z.string(),boundary:z.string(),receipt:z.uuid() })).optional(),
   planning_choices: z.array(z.string()).optional(),
   intent: Intent,
   book: z.object({ title: z.string(), pov_mode: z.string(), tense: z.string() }),

@@ -457,6 +457,18 @@ try {
   if (await point.getAttribute('aria-pressed') !== 'true') throw new Error('Back lost the selected reader chart point.');
   if (readerReport && await page.getByLabel('Report',{ exact: true }).inputValue() !== readerReport) throw new Error('Back lost the assessed report.');
   step('universal search: restored the filtered material result, focus and selected reader chart point');
+  await page.getByRole('button',{ name:'Director Chat',exact:true }).click();
+  await page.getByText('Inspect writing context',{ exact:true }).click();
+  await page.getByLabel('Context perspective').selectOption('author');
+  await page.getByLabel('Context question').fill('Lantern guild');
+  await page.getByLabel('Excerpt budget in estimated tokens').fill('90');
+  await page.getByRole('button',{ name:'Review retrieved passages' }).click();
+  const retrieved = page.getByRole('region',{ name:'Retrieved passages' });
+  await retrieved.getByRole('button',{ name:'Read context source 1' }).click();
+  await retrieved.getByRole('region',{ name:'Saved source' }).locator('mark').waitFor();
+  await retrieved.getByRole('button',{ name:'Use this context for chat' }).click();
+  await retrieved.getByRole('button',{ name:'Clear chat context' }).waitFor();
+  step('context inspector: opened the exact retrieved words and selected the saved context for a conversation');
   const modelServer = http.createServer((req, res) => {
     res.writeHead(req.url === '/v1/models' && req.headers.authorization === 'Bearer fixture-browser-key' ? 200 : 400, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ data: [{ id: 'fixture-editor' }] }));

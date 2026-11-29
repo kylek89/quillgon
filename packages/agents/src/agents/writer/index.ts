@@ -10,6 +10,7 @@ export const writer = defineAgent({
   render: (i) => {
     const c = i.card;
     const parts: string[] = [];
+    if (i.context_sources?.length) parts.push('## Reviewed sources at this scene\n' + i.context_sources.map(s => s.title + ' · ' + s.boundary + '\n' + s.passage).join('\n\n'));
     parts.push(`# Write scene ${c.id}: ${c.title}`);
     parts.push(`Book: ${i.book.title}. Point of view: ${i.book.pov_mode}, ${i.book.tense} tense. Target: about ${i.target_words} words.`);
     parts.push(

@@ -13,6 +13,7 @@ import type { GraphStore } from '../store.js';
 import { paths, sceneOrder } from '../project.js';
 import { canGenerate, cardHash, sceneSync } from '../sync.js';
 import { sceneCastDirection, writerContext } from '../context.js';
+import { writerRetrieval } from '../retrieval.js';
 import { relevantFacts, unrevealedFacts, wordsPerScene } from '../scope.js';
 import { fromYaml, slugify, uniq } from '../util.js';
 import { runStylePasses, type Progress, type StylePassReport } from './style-passes.js';
@@ -386,11 +387,12 @@ export class Pipeline {
     const ok = canGenerate(scene);
     if (!ok.ok) throw new Error(`cannot write ${sceneId}: ${ok.reason}`);
     progress('write', `Writing ${scene.card.title || sceneId}`);
-    const out = await this.agents.write(writerContext(this.p, sceneId, this.store.index));
+    const scopedInput = await writerRetrieval(this.store,sceneId,writerContext(this.p, sceneId, this.store.index));
+    const out = await this.agents.write(scopedInput);
     let prose = out.prose;
     let style: StylePassReport | null = null;
     if (opts.style !== false) {
-      const r = await runStylePasses(this.store, this.agents, sceneId, prose, progress);
+      const r = await runStylePasses(this.store, this.agents, sceneId, prose, progress,scopedInput.context_sources ? { voice:false } : {});
       prose = r.prose;
       style = r.report;
       recordStyleReport(this.store, sceneId, r.report);

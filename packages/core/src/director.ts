@@ -17,12 +17,14 @@ import { hashValue, wordCount } from './util.js';
 import { segments } from './text.js';
 import { Discovery, requestedDiscoveries } from './discovery-fields.js';
 import { visibleWorld } from './world.js';
+import { getContext,saveContext,scopedTopic } from './retrieval.js';
 
 const natural = z.number().int().nonnegative();
 const target = z.object({ scene: z.string().min(1).max(250),direction: z.string().max(3000).default(''),start: natural.optional(),end: natural.optional(),
   words: natural.max(16000).nullable().default(null),sceneLimit: natural.positive().max(100000).nullable().default(null),
   revision: z.string().regex(/^[a-f0-9]{64}$/).optional() });
 export const DirectorRequest = z.object({ id: z.uuid(),message: z.string().trim().min(1).max(5000),mode: DirectorMode,options: natural.min(1).max(8).default(2),
+  context: z.uuid().optional(),
   targets: z.array(target).max(16).default([]),topic: z.object({ kind: SourceKind,key: z.string() }).nullable().default(null) });
 export type DirectorRequest = z.infer<typeof DirectorRequest>;
 export const DirectorDraft = DirectorRequest.omit({ id: true }).extend({ message: z.string().max(5000).default(''),mode: DirectorMode.default('discuss'),
@@ -131,6 +133,7 @@ export async function directBook(engine: Engine, raw: unknown, trace: Trace) {
   const store = engine.store, request = validateDirectorRequest(store,raw), file = messageFile(store.dir,request.id);
   if (fs.existsSync(file)) return turnSchema.parse(JSON.parse(fs.readFileSync(file,'utf8')));
   const old = directorTurns(store.dir), pins = chatPins(store,'book-director').pins;
+  const originalContext = request.context ? getContext(store,request.context) : null;
   const turn: Turn = { request,at: new Date().toISOString(),run: trace.run,replies: [],proposal: null,issues: [] };
   const groups: { title: string;changes: Patch[] }[] = [];
   for (const t of request.targets.length ? request.targets : [null]) {
@@ -139,19 +142,26 @@ export async function directBook(engine: Engine, raw: unknown, trace: Trace) {
       if (card && (request.mode === 'revise' || request.mode === 'continue') && (card.status === 'locked' || ['prose','both'].includes(card.lock)))
         throw new Error('The scene is locked.');
       const boundary = t && (card?.start_policy || store.book.start_policy) ? storyStart(store.project,t.scene).receipt : null;
+      if (originalContext && t && (originalContext.policy.scene !== t.scene || originalContext.policy.perspective === 'author'))
+        throw new Error('Choose context limited to the target scene and its reader or viewpoint.');
+      const freshContext = originalContext ? await saveContext(store,{ query:originalContext.query,policy:originalContext.policy }) : null;
       const earlier = boundary ? (boundary.from && boundary.policy.usePassage ? [boundary.from.scene] : []) : t && card ? preceding(store,t.scene,card.pov) : [];
       const allowedWorld = t ? new Set(visibleWorld(store,t.scene).map(e => e.id)) : null;
       const permitted = (c: PassageCitation) => boundary ? c.kind === 'approved' && earlier.includes(c.key) && c.revision === boundary.from?.revision :
         c.kind === 'world' && allowedWorld ? allowedWorld.has(c.key) :
         !t || !['scene','approved','card'].includes(c.kind) || earlier.includes(c.key);
-      const shared = pins.filter(permitted);
+      const scoped = (c: PassageCitation) => !permitted(c) ? null : t && !['scene','approved','card'].includes(c.kind) ? scopedTopic(store,t.scene,c) : c;
+      const shared = freshContext ? freshContext.slots.map(s => s.citation) : pins.flatMap(c => scoped(c) ?? []);
       if (request.topic) {
         const topic = pinCurrentSource(store,request.topic.kind,request.topic.key);
-        if (!permitted(topic)) throw new Error('The selected topic is outside this scene’s source boundary.');
-        shared.unshift(topic);
+        if (!permitted(topic) || freshContext && !shared.some(s => s.kind === topic.kind && s.key === topic.key && s.revision === topic.revision))
+          throw new Error('The selected topic is outside this scene’s source boundary.');
+        const safe = freshContext ? shared.find(s => s.kind === topic.kind && s.key === topic.key) : scoped(topic);
+        if (!safe) throw new Error('This source is unavailable to the selected viewpoint.');
+        shared.unshift(safe);
       }
-      if (!source && !shared.length) shared.push(pinCurrentSource(store,'planning','intent'));
-      if (earlier.length) {
+      if (!source && !shared.length && !freshContext) shared.push(pinCurrentSource(store,'planning','intent'));
+      if (earlier.length && !freshContext) {
         const p = pinCurrentSource(store,'approved',earlier.at(-1)!); shared.push({ ...p,start: Math.max(0,p.end-850) });
       }
       const start = t?.start ?? (request.mode === 'continue' ? source!.passage.length : 0);
@@ -170,10 +180,11 @@ export async function directBook(engine: Engine, raw: unknown, trace: Trace) {
         const goal = t?.words == null ? null : Math.floor((part+1)*t.words/slices.length)-Math.floor(part*t.words/slices.length);
         const target = t && source && card ? {
           scene: t.scene,pov: card.pov,povMode: store.book.pov_mode,tense: store.book.tense,cast: [...new Set([card.pov,...card.characters])],direction: t.direction,
-          character_direction: JSON.stringify({ starting_facts: boundary?.policy.facts,...sceneCastDirection(store.project,t.scene,card) }).slice(0,3000),
+          character_direction: freshContext ? (boundary?.policy.facts ?? '') : JSON.stringify({ starting_facts: boundary?.policy.facts,...sceneCastDirection(store.project,t.scene,card) }).slice(0,3000),
           before: source.passage.slice(Math.max(0,range.start-1000),range.start),after: request.mode === 'continue' ? '' : source.passage.slice(range.end,range.end+400),
           passage: editing ? original : (windows[0]?.text ?? '').slice(0,3000),words: goal,sceneLimit: t.sceneLimit } : null;
         const history = old.filter(o => {
+          if (freshContext || o.request.context) return false;
           if (!t) return true;
           const prior = o.request.targets[0];
           if (boundary || o.request.targets.length !== 1 || prior?.scene !== t.scene || !source || !prior.revision || prior.revision !== source.revision) return false;

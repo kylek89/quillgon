@@ -6,6 +6,8 @@ import { sceneOrder, scenePlaces, paths } from './project.js';
 import { collectFacts, collectRefs, key, type FactRow, type Ref } from './refs.js';
 import { cosine, LocalEmbedder, sceneText } from './embed.js';
 import { cardHash, proseHash } from './sync.js';
+import { sha } from './util.js';
+import { randomUUID } from 'node:crypto';
 
 /**
  * Derived index in .engine/index.sqlite. Nothing here is authoritative:
@@ -18,9 +20,10 @@ export class ProjectIndex {
   constructor(file: string | ':memory:', embedder?: LocalEmbedder) {
     if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
     this.db = new Database(file);
-    this.db.pragma('journal_mode = WAL');
     this.embedder = embedder ?? new LocalEmbedder();
-    this.db.exec(`
+    try {
+      this.db.pragma('journal_mode = WAL');
+      this.db.exec(`
       CREATE TABLE IF NOT EXISTS entities (key TEXT PRIMARY KEY, kind TEXT NOT NULL, id TEXT NOT NULL, file TEXT, title TEXT, hash TEXT);
       CREATE TABLE IF NOT EXISTS refs (from_key TEXT NOT NULL, to_key TEXT NOT NULL, field TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS refs_to ON refs(to_key);
@@ -30,12 +33,26 @@ export class ProjectIndex {
       CREATE INDEX IF NOT EXISTS facts_subj ON facts(subject);
       CREATE TABLE IF NOT EXISTS scene_order (scene_id TEXT PRIMARY KEY, position INTEGER, act_id TEXT, chapter_id TEXT);
       CREATE TABLE IF NOT EXISTS embeddings (scene_id TEXT PRIMARY KEY, model TEXT, text_hash TEXT, vector TEXT);
+      CREATE TABLE IF NOT EXISTS embedding_checksums (scene_id TEXT PRIMARY KEY, checksum TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
-    `);
+      `);
+    } catch (e) { this.db.close();throw e; }
   }
 
   static forProject(dir: string): ProjectIndex {
-    return new ProjectIndex(path.join(dir, paths.engine, 'index.sqlite'));
+    const file = path.join(dir,paths.engine,'index.sqlite');
+    let index: ProjectIndex | undefined;
+    try {
+      index = new ProjectIndex(file);
+      if (index.db.pragma('quick_check',{ simple: true }) !== 'ok') throw Object.assign(new Error('Damaged derived index.'),{ code: 'SQLITE_CORRUPT' });
+      return index;
+    } catch (e) {
+      index?.close();
+      if (!['SQLITE_CORRUPT','SQLITE_NOTADB'].includes(String((e as { code?: string }).code))) throw e;
+      const backup = file + '.damaged-' + randomUUID();
+      for (const suffix of ['','-wal','-shm']) if (fs.existsSync(file + suffix)) fs.renameSync(file + suffix,backup + suffix);
+      return new ProjectIndex(file);
+    }
   }
 
   close() {
@@ -100,21 +117,24 @@ export class ProjectIndex {
   }
 
   private writeEmbeddings(p: Project) {
-    const get = this.db.prepare('SELECT text_hash FROM embeddings WHERE scene_id = ? AND model = ?');
+    const get = this.db.prepare('SELECT e.text_hash,e.vector,c.checksum FROM embeddings e LEFT JOIN embedding_checksums c USING(scene_id) WHERE e.scene_id = ? AND e.model = ?');
+    const seal = this.db.prepare('INSERT OR REPLACE INTO embedding_checksums (scene_id,checksum) VALUES (?,?)');
     const ins = this.db.prepare('INSERT OR REPLACE INTO embeddings (scene_id, model, text_hash, vector) VALUES (?, ?, ?, ?)');
     const live = new Set<string>();
     for (const s of p.scenes.values()) {
       live.add(s.id);
       const text = sceneText(s, p);
       const h = proseHash(text);
-      const row = get.get(s.id, this.embedder.name) as { text_hash: string } | undefined;
-      if (row?.text_hash === h) continue;
+      const row = get.get(s.id, this.embedder.name) as { text_hash: string;vector: string;checksum: string } | undefined;
+      if (row?.text_hash === h && row.checksum === sha(h + row.vector)) continue;
       const vec = this.embedder.embedOne(text);
-      ins.run(s.id, this.embedder.name, h, JSON.stringify(vec.map((x) => Math.round(x * 1e5) / 1e5)));
+      const encoded = JSON.stringify(vec.map((x) => Math.round(x * 1e5) / 1e5));
+      ins.run(s.id, this.embedder.name, h, encoded);seal.run(s.id,sha(h + encoded));
     }
     const all = this.db.prepare('SELECT scene_id FROM embeddings').all() as { scene_id: string }[];
     const del = this.db.prepare('DELETE FROM embeddings WHERE scene_id = ?');
     for (const r of all) if (!live.has(r.scene_id)) del.run(r.scene_id);
+    this.db.exec('DELETE FROM embedding_checksums WHERE scene_id NOT IN (SELECT scene_id FROM embeddings)');
   }
 
   // ------------------------------------------------------------- queries

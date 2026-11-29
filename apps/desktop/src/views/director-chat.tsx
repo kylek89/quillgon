@@ -4,6 +4,7 @@ import { Button, Field } from '../components/ui';
 import { SavedSource } from '../components/saved-source';
 import { get, post, put } from '../lib/api';
 import { useApp } from '../lib/app';
+import { ContextInspector } from './context-inspector';
 
 type Turn = ReturnType<typeof directorTurns>[number];
 type Choice = ReturnType<typeof planningChoices>[number];
@@ -121,6 +122,7 @@ export function DirectorChat({ at }: { at?: string }) {
       })}
       {turn.proposal && <Button onClick={() => { update({ ...draft,viewTurn: turn.request.id }); go('edits',turn.proposal!); }}>Review proposed changes</Button>}
     </article>)}</section><section className="card stack" aria-label="Director composer">
+      <ContextInspector topics={room.topics} active={draft.context} onUse={context => update({ ...draft,context })} />
       <Field label="Direction"><select className="select" value={draft.mode} onChange={e => update({ ...draft,mode: e.target.value as DirectorDraft['mode'] })}>
         <option value="discuss">Discuss</option><option value="compare">Compare planning options</option><option value="discover">Propose dossiers, rules and story discoveries</option><option value="revise">Revise selected passages</option><option value="continue">Continue at the cursor</option></select></Field>
       {draft.mode === 'compare' && <Field label="Number of options"><input className="input" type="number" min={1} max={8} value={draft.options} onChange={e => update({ ...draft,options: Number(e.target.value) })} /></Field>}

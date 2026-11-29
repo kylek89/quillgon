@@ -32,10 +32,10 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 - [ ] QG-EP-009. Cite file revisions and exact spans throughout chat, reports, and call details. Reopen the assessed text after edits or moves.
 - [x] QG-EP-010. Review and atomically apply independent groups, reject stale bases, preserve concurrent author edits, and recover interrupted writes.
 - [ ] QG-EP-011. Search passages, aliases, settings, commands, reports and history. Restore filters, focus, chart point, and composer on Back.
-- [ ] QG-EP-012. Import and retain original sources, extract searchable text, link subjects, and manage temporary chat pins independently of book attachments.
+- [x] QG-EP-012. Import and retain original sources, extract searchable text, link subjects, and manage temporary chat pins independently of book attachments.
 - [x] QG-EP-013. Accept an exact scene with its entering state, viewpoint, position, and evidence. Keep exploratory scenes provisional until confirmed.
 - [x] QG-EP-014. Direct edits at the cursor, across long passages and multiple scenes. Enforce POV, cast, exact requested quantities, passage and scene limits, and flashback-aware handoffs.
-- [ ] QG-EP-015. Review discoveries before adding them to canon, resolve revision-anchored passage notes, and export passage authorship.
+- [x] QG-EP-015. Review discoveries before adding them to canon, resolve revision-anchored passage notes, and export passage authorship.
 
 ## E. Story evidence and series
 
@@ -44,7 +44,7 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 - [ ] QG-EP-018. Reopen historical ripples at their original graph state and retain decision, finding, undo, and restore history.
 - [ ] QG-EP-019. Restrict retrieval by accepted revision, reader/POV knowledge, scope, and permission. Support pin/exclude, lexical fallback and projection repair.
 - [ ] QG-EP-020. Link series identities and sourced canon across volumes. Respect prequel disclosure limits and preserve evidence after a prior volume changes.
-- [ ] QG-EP-021. Create custom world and material types, fields, aliases, relations and reviewable changes to book navigation.
+- [x] QG-EP-021. Create custom world and material types, fields, aliases, relations and reviewable changes to book navigation.
 
 ## F. Editorial, publishing, and delivery
 
@@ -75,6 +75,10 @@ The fork develops on `fork/implementation` and promotes verified commits to `sta
 GitHub confirmed `stable` as the fork's default branch. The six-commit integration at `f8f93e2` was promoted after [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46222193806) passed.
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
+
+- Custom world materials passed 351 offline tests, all three authoring browser workflows and [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46229368360). The author defined a numeric guild membership field, linked a character, reopened an earlier count after a rename and accepted a separate sidebar proposal. The verified build reached stable.
+
+- Passage notes and authorship passed 350 Docker tests, the novel, guide and life-story browser workflows, and [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46229270239). A resolved note reopened at its original words after a rewrite. The optional publication appendix retained imported, author-written and model-revised portions of the approved passage. A browser failure while choosing a range led to an exact-word selector that distinguishes repeated occurrences.
 
 - Director discoveries and dialogue comparisons passed 349 Docker tests, all three browser workflows and [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46228809333). The author requested two dossiers and one rule, accepted the first dossier, declined the second and adopted the rule independently. A test cast of 180 received distinct editable starting voices, including characters that initially drew the same combination. The release reached stable.
 

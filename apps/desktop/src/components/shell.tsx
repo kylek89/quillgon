@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Command } from 'cmdk';
+import { Command, defaultFilter } from 'cmdk';
 import {
   AlertTriangle,
   BookOpen,
@@ -470,12 +470,12 @@ export function CommandPalette() {
   return (
     <>
       <div className="scrim" onClick={() => setPalette(false)} />
-      <Command className="cmdk" label="Command palette" loop>
+      <Command className="cmdk" label="Command palette" loop filter={(value, search, keywords) =>
+        value === 'find anything' ? (search.trim().toLowerCase() === value ? 1 : 0.00001) : defaultFilter(value, search, keywords)}>
         <Command.Input autoFocus value={query} onValueChange={setQuery} placeholder="Search scenes, characters, threads, or type a command…" />
         <Command.List>
           <Command.Empty>Nothing matches.</Command.Empty>
           <Command.Group heading="Go to">
-            <Command.Item value={'find anything ' + query} onSelect={run(() => go('find',query || undefined))}><Search />Find anything{query ? ' · ' + query : ''}</Command.Item>
             {navFor(project?.book.kind).all.map((n) => (
               <Command.Item key={n.view} value={`go ${n.label}`} onSelect={run(() => go(n.view))}>
                 <n.icon /> {n.label}
@@ -544,6 +544,9 @@ export function CommandPalette() {
                 <Spline /> {t.title || t.id}
               </Command.Item>
             ))}
+          </Command.Group>
+          <Command.Group heading="Book search">
+            <Command.Item value="find anything" onSelect={run(() => go('find',query || undefined))}><Search />Find anything{query ? ' · ' + query : ''}</Command.Item>
           </Command.Group>
         </Command.List>
       </Command>
