@@ -182,11 +182,11 @@ export function DirectorChat({ at }: { at?: string }) {
         try { await put('/sources/pins/book-director',{ basis: room.pins.basis,pins: room.pins.pins.filter((_,j) => i !== j) }); await reload(); } catch (e) { setError((e as Error).message); }
       }}>Unpin source</Button></div>)}
       </div></details>
-      {directorOpen && <DirectorModel busy={busy} setPending={setModelPending} />}
       <Field label="Message to the Director"><textarea ref={messageBox} className="textarea" rows={2} maxLength={5000} value={draft.message}
         onChange={e => update({ ...draft,message: e.target.value,focus: 'message',cursor: e.target.selectionStart })}
         onSelect={e => { if (draft.focus !== 'message' || draft.cursor !== e.currentTarget.selectionStart) update({ ...draft,focus: 'message',cursor: e.currentTarget.selectionStart }); }} /></Field>
-      <div><Button variant="primary" disabled={busy || modelPending || !draft.message.trim() || (!(questionDiscussion && summary.question) && ['revise','continue'].includes(draft.mode) && !draft.targets.length)} onClick={()=>send()}>{busy?'Thinking…':'Send direction'}</Button></div>
+      <div className="director-send-actions"><Button variant="primary" disabled={busy || modelPending || !draft.message.trim() || (!(questionDiscussion && summary.question) && ['revise','continue'].includes(draft.mode) && !draft.targets.length)} onClick={()=>send()}>{busy?'Thinking…':'Send direction'}</Button>
+        {directorOpen && <DirectorModel busy={busy} setPending={setModelPending} />}</div>
     </section></>}
   </aside>;
 }

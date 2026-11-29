@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import type { TaskRoute } from '@quillgon/core';
 import { DEFAULT_AGENT_TIERS, DEFAULT_MODELS, tierRoute } from '@quillgon/core/schemas';
 import { ConnectionModel } from '../components/connection-model';
@@ -14,6 +15,7 @@ export function DirectorModel({ busy, setPending }: { busy: boolean; setPending:
   const { settings, error: loadError, reload } = useProviderSettings();
   const [open, setOpen] = useState(false), [edit, setEdit] = useState<Edit | null>(null);
   const [saving, setSaving] = useState(false), [error, setError] = useState('');
+  const trigger = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
   const config = project!.modelSettings;
   const tier = config.agents.director ?? DEFAULT_AGENT_TIERS.director;
   const inherited = tierRoute(config, tier), saved = config.provider_routes?.direct;
@@ -26,10 +28,29 @@ export function DirectorModel({ busy, setPending }: { busy: boolean; setPending:
   const description = [name ?? (settings ? 'Unavailable connection' : 'Loading…'), model || (name ? 'Account default' : '')].filter(Boolean).join(' · ');
   useEffect(() => { setPending(!!edit || saving); return () => setPending(false); }, [edit, saving, setPending]);
 
+  useLayoutEffect(() => {
+    const menu = panel.current, button = trigger.current;
+    if (!open || !menu || !button) return;
+    const position = () => {
+      const rect = button.getBoundingClientRect(), gap = 8;
+      const above = rect.top - gap * 2, below = window.innerHeight - rect.bottom - gap * 2;
+      menu.style.maxHeight = Math.max(1, above, below) + 'px';
+      menu.style.left = Math.max(gap, Math.min(rect.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - gap)) + 'px';
+      menu.style.top = (above >= menu.offsetHeight || above >= below ? Math.max(gap, rect.top - menu.offsetHeight - gap) : rect.bottom + gap) + 'px';
+    };
+    position();
+    (menu.querySelector('select') ?? menu).focus({ preventScroll: true });
+    const observer = new ResizeObserver(position);
+    observer.observe(menu); observer.observe(button);
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    return () => { observer.disconnect(); window.removeEventListener('resize', position); window.removeEventListener('scroll', position, true); };
+  }, [open]);
+
   function change(value: TaskRoute | null) {
     setError(''); setEdit({ basis: edit?.basis ?? config.basis, value });
   }
-  function close() { setOpen(false); setEdit(null); setError(''); }
+  function close() { panel.current?.hidePopover(); trigger.current?.focus({ preventScroll: true }); }
   async function apply() {
     if (!edit || saving) return;
     setSaving(true); setError('');
@@ -41,17 +62,25 @@ export function DirectorModel({ busy, setPending }: { busy: boolean; setPending:
       setError((e as Error).message);
     } finally { setSaving(false); }
   }
-  return <div className="director-model">
-    <button type="button" className="link" aria-expanded={open} aria-controls="director-model-controls" disabled={saving}
-      onClick={() => open ? close() : setOpen(true)}>Director model · {description}</button>
-    {open && <fieldset id="director-model-controls" className="stack" disabled={busy || saving}><legend className="sr-only">Director model settings</legend>
+  return <>
+    <Button type="button" ref={trigger} popoverTarget="director-model-menu" aria-haspopup="dialog" aria-expanded={open}
+      title={'Director model · ' + description} disabled={saving}>Model <ChevronDown size={14} aria-hidden="true" /></Button>
+    <div popover="auto" ref={panel} id="director-model-menu" className="director-model-menu" role="dialog" aria-labelledby="director-model-title"
+      tabIndex={-1} onToggle={e => {
+        const visible = e.currentTarget.matches(':popover-open');
+        setOpen(visible);
+        if (!visible) { setEdit(null); setError(''); }
+      }} onKeyDown={e => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+      }}>
+      {open && <fieldset className="stack" disabled={busy || saving}><legend id="director-model-title">Director model</legend>
       {(loadError || error) && <p role="alert">{error || loadError}</p>}
       {settings && <>
         <Field label="Director provider"><select className="select" value={choice?.primary ?? ''} onChange={e => {
           const id = e.target.value;
           change(id ? { primary: id, ...(route?.fallback && route.fallback !== id ? { fallback: route.fallback, fallback_model: route.fallback_model } : {}) } : null);
         }}>
-          <option value="">Use {tier} tier</option>
+          <option value="">Use {tier} tier · {inherited ? find(inherited.primary)?.name ?? 'Unavailable connection' : baseProviderLabels[base.provider]}</option>
           {choice && !find(choice.primary) && <option value={choice.primary}>Unavailable connection</option>}
           {settings.profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select></Field>
@@ -64,6 +93,7 @@ export function DirectorModel({ busy, setPending }: { busy: boolean; setPending:
           <Button size="sm" onClick={close}>{edit ? 'Cancel' : 'Done'}</Button></div>
       </>}
       {loadError && <Button onClick={reload}>Retry loading providers</Button>}
-    </fieldset>}
-  </div>;
+      </fieldset>}
+    </div>
+  </>;
 }
