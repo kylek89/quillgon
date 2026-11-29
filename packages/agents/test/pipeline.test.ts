@@ -6,6 +6,23 @@ import { Engine, initProject, loadProject, mechanicalContinuity, sceneOrder } fr
 import { OfflineSuite, ScriptedSuite } from '../src/index.js';
 
 describe('phase 4: generation pipeline', () => {
+  it('opens older questions with immediate choices and enriches only the matching saved interview', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'intent-choices-'));
+    const store = await initProject(dir, { title:'The crossing', offline:true });
+    try {
+      const pipeline = new Engine(store,new OfflineSuite()).pipeline;
+      const prior = { premise:'A ferryman loses his boat.', questions:['Who sees the boat last?'], answers:[], intent:null, needs_decision:[] };
+      pipeline.proposals.set('interview',prior);
+      expect(pipeline.currentInterview()?.answerOptions?.[0].options).toHaveLength(3);
+      expect(pipeline.proposals.get('interview')).toEqual(prior);
+      const wrong = [{question:'A different question?',options:['The baker','The child','The ferryman']}];
+      expect(() => pipeline.saveInterviewOptions(prior,wrong)).toThrow('match the saved questions');
+      const suggested = await pipeline.suggestInterviewAnswers();
+      expect(suggested.questions).toEqual(prior.questions);
+      expect(suggested.answerOptions?.[0].question).toBe(prior.questions[0]);
+      expect(() => pipeline.saveInterviewOptions(prior,wrong)).toThrow('interview changed');
+    } finally { store.close(); }
+  });
   it('runs every gate from a one-paragraph premise to a complete, valid, in-sync draft', async () => {
     const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'book-')), 'lantern');
     const store = await initProject(dir, { title: 'The Lantern Keeper', target_words: 12000, offline: true });

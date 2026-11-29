@@ -1,5 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { startingAnswers } from '../agents/intent-questions.js';
+import { atomicText } from '../file-transaction.js';
+import { InterviewQuestion } from '../agents/contracts.js';
 import type {
   AgentSuite,
   CardsInput,
@@ -16,7 +19,7 @@ import { sceneCastDirection, writerContext } from '../context.js';
 import { writerRetrieval } from '../retrieval.js';
 import { useProcedures } from '../procedures.js';
 import { relevantFacts, unrevealedFacts, wordsPerScene } from '../scope.js';
-import { fromYaml, slugify, uniq } from '../util.js';
+import { fromYaml, hashValue, slugify, uniq } from '../util.js';
 import { runStylePasses, type Progress, type StylePassReport } from './style-passes.js';
 import { truthGuard } from './truth.js';
 import { resolveObligationScenes } from '../obligations.js';
@@ -35,8 +38,7 @@ export class Proposals {
   }
   set(name: string, value: unknown) {
     const f = this.file(name);
-    fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, JSON.stringify(value, null, 2));
+    atomicText(f, JSON.stringify(value, null, 2));
   }
   delete(name: string) {
     fs.rmSync(this.file(name), { force: true });
@@ -51,6 +53,9 @@ export interface InterviewState {
   premise: string;
   answers: { question: string; answer: string }[];
   questions: string[];
+  /** Older proposals store only the question text. */
+  answerOptions?: InterviewQuestion[];
+  usingStartingAnswers?: boolean;
   intent: InterviewOutput['intent'] | null;
   needs_decision: string[];
 }
@@ -89,16 +94,46 @@ export class Pipeline {
 
   // ---------------------------------------------------------------- 1. intent
 
-  async interview(premise: string, answers: { question: string; answer: string }[] = []): Promise<InterviewState> {
+  private knownIntent() {
     // What the author already settled (talking the idea through, or an earlier intent) is
     // not asked again, and survives into the drafted intent if the interviewer leaves it out.
     const i = this.p.intent;
-    const known = {
+    return {
       ...(i.themes.length ? { themes: i.themes } : {}),
       ...(i.tone ? { tone: i.tone } : {}),
       ...(i.ending_type ? { ending_type: i.ending_type } : {}),
       ...(i.hard_rules.length ? { hard_rules: i.hard_rules } : {}),
     };
+  }
+
+  currentInterview(): InterviewState | null {
+    const current = this.proposals.get<InterviewState>('interview');
+    if (!current?.questions.length || current.answerOptions?.length) return current;
+    return { ...current, usingStartingAnswers: true, answerOptions: current.questions.map(question => ({question, options:startingAnswers(question)})) };
+  }
+
+  async suggestInterviewAnswers(): Promise<InterviewState> {
+    const current = this.proposals.get<InterviewState>('interview');
+    if (!current?.questions.length || current.intent) throw new Error('Open an interview with unanswered questions.');
+    if (current.answerOptions?.length) return current;
+    const out = await this.agents.interview({ premise: current.premise, answers: [], known: this.knownIntent(), existing_questions: current.questions });
+    return this.saveInterviewOptions(current, out.questions);
+  }
+
+  saveInterviewOptions(expected: InterviewState, suggestions: InterviewQuestion[]): InterviewState {
+    const current = this.proposals.get<InterviewState>('interview');
+    if (!current || hashValue(current) !== hashValue(expected)) throw new Error('The interview changed. Reopen its questions before adding suggestions.');
+    const options = suggestions.map(s => InterviewQuestion.parse(s));
+    if (options.length !== current.questions.length || options.some((s,i) => s.question !== current.questions[i])) {
+      throw new Error('The suggestions did not match the saved questions. Your interview is still available.');
+    }
+    const updated = { ...current, answerOptions: options };
+    this.proposals.set('interview', updated);
+    return updated;
+  }
+
+  async interview(premise: string, answers: { question: string; answer: string }[] = []): Promise<InterviewState> {
+    const i = this.p.intent, known = this.knownIntent();
     const out = await this.agents.interview({ premise, answers, known });
     const drafted = out.done && out.intent ? { ...out.intent } : null;
     if (drafted) for (const k of Object.keys(known) as (keyof typeof known)[]) if (!drafted[k]?.length) Object.assign(drafted, { [k]: known[k] });
@@ -107,7 +142,8 @@ export class Pipeline {
     const state: InterviewState = {
       premise,
       answers,
-      questions: out.done ? [] : out.questions,
+      questions: out.done ? [] : out.questions.map(q => q.question),
+      answerOptions: out.done ? [] : out.questions,
       intent: drafted,
       needs_decision: out.needs_decision,
     };

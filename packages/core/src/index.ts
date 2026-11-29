@@ -10,6 +10,7 @@ export * from './git.js';
 export * from './store.js';
 export * from './impact.js';
 export * from './agents/contracts.js';
+export * from './agents/intent-questions.js';
 export * from './context.js';
 export * from './encounters.js';
 export * from './edition.js';

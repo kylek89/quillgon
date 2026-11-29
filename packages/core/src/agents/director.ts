@@ -2,7 +2,14 @@ import { z } from 'zod';
 import { Id } from '../schemas/index.js';
 import { Discovery,DiscoveryCounts } from '../discovery-fields.js';
 export const DirectorMode = z.enum(['discuss','revise','continue','compare','discover']);
+export const DirectorWorkspace = z.object({
+  view: z.string().max(40), id: z.string().max(250).optional(), title: z.string().max(250),
+  focus: z.string().max(800), work: z.string().max(7200), next: z.string().max(250),
+  question: z.string().max(1200).optional(),
+});
+export type DirectorWorkspace = z.infer<typeof DirectorWorkspace>;
 export const DirectorInput = z.object({
+  workspace: DirectorWorkspace.optional(),
   procedures:z.array(z.object({id:z.uuid(),instruction:z.string().max(400)})).max(8).optional(),
   mode: DirectorMode, message: z.string().min(1).max(5000), history: z.array(z.string().max(700)).max(6),
   sources: z.array(z.object({ slot: z.number().int().positive(),title: z.string(),text: z.string().max(8500) })).max(12),

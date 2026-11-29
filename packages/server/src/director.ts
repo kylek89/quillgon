@@ -23,6 +23,7 @@ export function registerDirectorRoutes(route: RegisterRoute) {
     return saveDirectorDraft(engine.store,body);
   });
   route('POST','/api/director/turns',({ engine,body,server }) => {
+    if (body.book !== undefined && body.book !== engine.store.book.book_id) throw new Error('The active book changed. Reopen the Director for this book.');
     const request = validateDirectorRequest(engine.store,body);
     return server.job('Director Chat',(progress,journal,run) => {
       progress('Reading selected sources');

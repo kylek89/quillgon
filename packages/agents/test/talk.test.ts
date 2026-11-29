@@ -192,8 +192,8 @@ describe('talking it through: offline and prompt', () => {
   it('the offline interviewer asks only what is not settled', async () => {
     const s = new OfflineSuite();
     const q = await s.interview({ premise: 'P', answers: [], known: { tone: 'Hushed', hard_rules: ['No ghosts'] } });
-    expect(q.questions).toEqual(['What is this book really about, underneath the plot?', 'How should it end, and what does the ending cost?']);
-    const done = await s.interview({ premise: 'P', answers: q.questions.map((question) => ({ question, answer: question.startsWith('What') ? 'grief' : 'Bittersweet' })), known: { tone: 'Hushed', hard_rules: ['No ghosts'] } });
+    expect(q.questions.map(q => q.question)).toEqual(['What is this book really about, underneath the plot?', 'How should it end, and what does the ending cost?']);
+    const done = await s.interview({ premise: 'P', answers: q.questions.map(({question}) => ({ question, answer: question.startsWith('What') ? 'grief' : 'Bittersweet' })), known: { tone: 'Hushed', hard_rules: ['No ghosts'] } });
     expect(done.intent).toMatchObject({ themes: ['grief'], ending_type: 'Bittersweet', tone: 'Hushed', hard_rules: ['No ghosts'] });
   });
 

@@ -8,6 +8,19 @@ import { copyFixture } from '../../core/test/helpers.js';
 import { OfflineSuite, ScriptedSuite } from '../src/offline.js';
 const trace = () => { let count = 0; return { run: 'run-' + randomUUID(),current: () => ({ call: ++count,model: 'offline' }) }; };
 const request = (mode: string,message: string,targets: unknown[] = []) => ({ id: randomUUID(),mode,message,targets });
+it('sends the working page and focused question to discussion, limiting a targeted scene to page identity', async () => {
+  const store = GraphStore.open(copyFixture(),{noIndex:true});
+  const agents = new ScriptedSuite(), engine = new Engine(store,agents);
+  const workspace = {view:'build',id:'intent',title:'Story planning · Intent',focus:'Who finds the letter?',question:'Who finds the letter?',work:'An unsaved ending',next:'Answer the next question'};
+  try {
+    await directBook(engine,{ ...request('discuss','What would each choice imply?'), workspace },trace());
+    expect((agents.calls.at(-1)?.input as DirectorInput).workspace).toEqual(workspace);
+    await directBook(engine,{ ...request('discuss','What can she know here?',[{scene:'s02'}]), workspace },trace());
+    const targeted = agents.calls.at(-1)?.input as DirectorInput;
+    expect(targeted.workspace).toMatchObject({view:'build',id:'intent',work:''});
+    expect(JSON.stringify(targeted)).not.toContain(workspace.work);
+  } finally {store.close();}
+});
 it('persists the composer and a sourced planning exchange, reopens an old blend and shares it only by explicit choice', async () => {
   const dir = copyFixture(), store = GraphStore.open(dir,{ noIndex: true }), engine = new Engine(store,new OfflineSuite());
   try {

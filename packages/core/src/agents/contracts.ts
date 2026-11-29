@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DirectorInput,DirectorOutput } from './director.js';
-export { DirectorInput,DirectorOutput,DirectorMode } from './director.js';
+export { DirectorInput,DirectorOutput,DirectorMode,DirectorWorkspace } from './director.js';
 import {
   Act,
   CastSketch,
@@ -38,15 +38,26 @@ const NeedsDecision = z.array(z.string()).default([]);
 export const InterviewInput = z.object({
   premise: z.string(),
   answers: z.array(z.object({ question: z.string(), answer: z.string() })).default([]),
+  /** Fill in answer choices for an interview saved by an earlier version. */
+  existing_questions: z.array(z.string()).min(1).max(5).optional(),
   /** Already decided (usually while talking the idea through): not to be asked again. */
   known: Intent.pick({ themes: true, tone: true, ending_type: true, hard_rules: true }).partial().default({}),
 });
 export type InterviewInput = z.infer<typeof InterviewInput>;
 
+export const InterviewQuestion = z.object({
+  question: z.string().trim().min(1),
+  options: z.array(z.string().trim().min(1)).length(3).refine(
+    values => new Set(values.map(v => v.toLowerCase())).size === values.length,
+    'Give three distinct answers to the question.',
+  ),
+});
+export type InterviewQuestion = z.infer<typeof InterviewQuestion>;
+
 export const InterviewOutput = z.object({
   done: z.boolean(),
   /** Only questions the agent cannot infer from the premise. At most five. */
-  questions: z.array(z.string()).max(5).default([]),
+  questions: z.array(InterviewQuestion).max(5).default([]),
   intent: Intent.omit({ approved: true }).partial().optional(),
   needs_decision: NeedsDecision,
 });

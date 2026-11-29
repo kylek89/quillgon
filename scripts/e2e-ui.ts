@@ -57,23 +57,23 @@ try {
   step('ripple review opened with 2 affected scenes');
 
   await page.getByRole('button', { name: /Review 2 scenes/ }).click();
-  await until(async () => (await page.getByRole('option').filter({ hasText: 'Proposed' }).count()) === 2, 'proposals');
+  await until(async () => (await page.locator('main').getByRole('option').filter({ hasText: 'Proposed' }).count()) === 2, 'proposals');
   await until(async () => (await page.locator('.review').getAttribute('data-busy')) === '', 'review to settle');
   step('reviser proposed card changes for both');
 
-  await page.getByRole('option').filter({ hasText: 's06' }).click();
+  await page.locator('main').getByRole('option').filter({ hasText: 's06' }).click();
   await page.getByRole('button', { name: /^Accept/ }).first().waitFor();
   await page.waitForTimeout(300);
   if (process.env.DBG) console.log('    state:', await page.evaluate(() => JSON.stringify((document.querySelector('.review') as HTMLElement)?.dataset)));
   if (process.env.DBG) console.log('    active:', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
   await page.keyboard.press('a');
   await page.getByText('Card accepted.').waitFor();
-  await page.getByRole('option').filter({ hasText: 's11' }).click();
+  await page.locator('main').getByRole('option').filter({ hasText: 's11' }).click();
   await page.getByRole('button', { name: /^Reject/ }).click();
   await page.getByText('Card rejected').waitFor();
   step('accepted s06 (keyboard) and rejected s11 individually');
 
-  await page.getByRole('option').filter({ hasText: 's06' }).click();
+  await page.locator('main').getByRole('option').filter({ hasText: 's06' }).click();
   await page.getByRole('button', { name: 'Revise the prose' }).click();
   await page.getByRole('button', { name: /Accept prose/ }).waitFor();
   if (!(await page.locator('.prose-diff del').count())) throw new Error('expected a prose diff with deletions');
@@ -131,46 +131,95 @@ try {
   await page.locator('.msg.partner').last().getByRole('button', { name: 'Undo' }).click();
   await until(async () => (await page.locator('.cast-card', { hasText: 'Ines Varga' }).count()) === 0, 'undo to take Ines off the board');
   step('undid the turn: the board is back as it was');
-  await page.getByRole('button', { name: 'Show me ideas' }).click();
+  await page.locator('main').getByRole('button', { name: 'Show me ideas' }).click();
   await until(async () => (await page.locator('article.idea').count()) > 3, 'ideas');
   await page.locator('article.idea').first().getByRole('button', { name: 'Keep' }).click();
-  await until(async () => (await page.getByRole('button', { name: /Kept · 1/ }).count()) === 1, 'one kept idea');
+  await until(async () => (await page.locator('main').getByRole('button', { name: /Kept · 1/ }).count()) === 1, 'one kept idea');
   await page.locator('.rung').first().getByRole('button', { name: 'Draft options' }).click();
   await page.locator('.option-card').first().click();
-  await page.getByRole('button', { name: 'Use this premise' }).click();
+  await page.locator('main').getByRole('button', { name: 'Use this premise' }).click();
   await page.getByPlaceholder(/Cornwall, 1926/).waitFor();
   step('idea: diverged, kept an idea, chose a logline, handed it to the intent');
-  await page.getByPlaceholder(/Cornwall, 1926/).fill('When Ines Varga inherits her grandmother’s glasshouse, she finds the orchids are watered every night by someone. Her neighbour Teo says the house has been empty for a year.');
-  await page.getByRole('button', { name: 'Ask me what you need to know' }).click();
-  const answers = page.locator('.card textarea:not(.prose)');
-  await answers.first().waitFor();
-  const n = await answers.count();
-  for (let i = 0; i < n; i++) await answers.nth(i).fill(['grief and inheritance', 'Bittersweet', 'Never explain the watering.', 'Hushed and humid'][i] ?? 'Yes');
-  await page.getByRole('button', { name: 'Draft the intent' }).click();
-  await page.getByRole('button', { name: 'Approve and continue' }).click();
+  const premiseField = page.getByPlaceholder(/Cornwall, 1926/);
+  const premise = 'When Ines Varga inherits her grandmother’s glasshouse, she finds the orchids are watered every night by someone. Her neighbour Teo says the house has been empty for a year.';
+  await premiseField.fill(premise);
+  await page.goto(base + '/#/dashboard');
+  await page.goto(base + '/#/build/intent');
+  await premiseField.waitFor();
+  if (await premiseField.inputValue() !== premise) throw new Error('Leaving Intent lost the unsent premise.');
+  await page.locator('main').getByRole('button', { name: 'Ask me what you need to know' }).click();
+  const groups = page.locator('main .intent-question');
+  await groups.first().waitFor();
+  await page.reload();
+  await groups.first().waitFor();
+  if (await premiseField.inputValue() !== premise) throw new Error('Reloading Intent lost the interview premise.');
+  const first = groups.first(), radios = first.getByRole('radio');
+  for (const group of await groups.all()) {
+    if (await group.getByRole('radio').count() !== 4 || await group.locator('input:checked').count()) throw new Error('Expected three suggestions and an unselected write-in.');
+  }
+  await first.getByLabel('Write my own').check();
+  await first.getByLabel('Your answer').fill('Inheritance is a burden.');
+  await radios.first().check();
+  await first.getByLabel('Write my own').check();
+  if (await first.getByLabel('Your answer').inputValue() !== 'Inheritance is a burden.') throw new Error('Changing options lost the write-in.');
+  const question = await first.locator('legend').innerText();
+  const pane = page.locator('#director-pane');
+  await first.getByRole('button', { name: 'Discuss this question' }).click();
+  await until(async () => (await pane.locator('.director-context').innerText()).includes(question), 'the focused question in the Director pane');
+  await pane.getByLabel('Message to the Director').fill('How does this question relate to my premise?');
+  await pane.getByRole('button', { name: 'Send direction' }).click();
+  await pane.getByRole('heading', { name: 'How does this question relate to my premise?' }).waitFor();
+  const room = await api('/director');
+  const context = room.turns.at(-1).request.workspace;
+  if (context.id !== 'intent' || context.question !== question || !context.work.includes(premise) || !context.work.includes('Inheritance is a burden.')) throw new Error('Director did not receive the current work.');
+  await page.setViewportSize({ width:390,height:844 });
+  await pane.waitFor({ state:'hidden' });
+  await first.getByRole('button', { name:'Discuss this question' }).click();
+  await pane.waitFor();
+  const bounds = await pane.boundingBox();
+  if (!bounds || bounds.x < 0 || bounds.x + bounds.width > 391) throw new Error('The mobile Director pane extends offscreen.');
+  await pane.getByRole('button', { name: 'Brainstorm answers' }).click();
+  await pane.getByRole('button', { name: 'Use answer 2' }).click();
+  await pane.waitFor({ state:'hidden' });
+  await page.setViewportSize({ width:1440,height:900 });
+  const answer = (await api('/director')).turns.at(-1).replies[0].options[1].approach;
+  if (await first.getByLabel('Your answer').inputValue() !== answer || !page.url().endsWith('/build/intent')) throw new Error('The Director did not apply the brainstorm to the active question.');
+  for (const group of (await groups.all()).slice(1)) await group.getByRole('radio').first().check();
+  const selected = await groups.nth(1).locator('input:checked + span').innerText();
+  const submission = page.waitForRequest(r => r.method()==='POST' && r.url().endsWith('/api/pipeline/interview'));
+  await pane.getByRole('button', { name: 'Next step · Draft the intent' }).click();
+  const posted = (await submission).postDataJSON();
+  if (posted.premise !== premise || posted.answers[0].answer !== answer || posted.answers[1].answer !== selected) throw new Error('Drafting lost the selected answers.');
+  const tone = page.locator('main').getByLabel('Tone',{exact:true});
+  await tone.fill('Wry even in grief.');
+  await page.goto(base + '/#/dashboard');
+  await page.goto(base + '/#/build/intent');
+  await tone.waitFor();
+  if (await tone.inputValue() !== 'Wry even in grief.') throw new Error('Returning to Intent lost edits to the draft.');
+  await pane.getByRole('button', { name: 'Next step · Approve and continue to Plot points' }).click();
   await page.getByRole('heading', { name: 'Pin what must happen' }).waitFor();
   step('intent: interview answered, intent approved');
 
   await page.getByPlaceholder(/Jory confesses/).fill('Ines finds the watering can still wet at dawn');
-  await page.getByRole('button', { name: 'Pin', exact: true }).click();
-  await page.getByRole('button', { name: /Propose the turning points/ }).click();
+  await page.locator('main').getByRole('button', { name: 'Pin', exact: true }).click();
+  await page.locator('main').getByRole('button', { name: /Propose the turning points/ }).click();
   await page.getByRole('heading', { name: 'Proposed turning points' }).waitFor();
-  while (await page.getByRole('button', { name: 'Accept', exact: true }).count()) {
-    await page.getByRole('button', { name: 'Accept', exact: true }).first().click();
+  while (await page.locator('main').getByRole('button', { name: 'Accept', exact: true }).count()) {
+    await page.locator('main').getByRole('button', { name: 'Accept', exact: true }).first().click();
     await page.waitForTimeout(150);
   }
-  await page.getByRole('button', { name: 'Continue to structure' }).click();
+  await page.locator('main').getByRole('button', { name: 'Continue to structure' }).click();
   step('plot points: pinned one, accepted the proposals');
 
-  await page.getByRole('button', { name: 'Propose three structures' }).click();
+  await page.locator('main').getByRole('button', { name: 'Propose three structures' }).click();
   await until(async () => (await page.locator('article.alt').count()) === 3, 'three structures');
-  await page.getByRole('button', { name: 'Critique them first' }).click();
+  await page.locator('main').getByRole('button', { name: 'Critique them first' }).click();
   await until(async () => (await page.locator('.alt-critique').count()) === 3, 'a critique of each structure');
   await page.locator('article.alt').nth(1).getByRole('button', { name: 'Pick this one' }).click();
   await page.getByText('Two ways to tell this chapter').waitFor();
   step('structure: three alternatives shown and critiqued, picked the unexpected one');
 
-  await page.getByRole('button', { name: 'Propose two beat sequences' }).click();
+  await page.locator('main').getByRole('button', { name: 'Propose two beat sequences' }).click();
   await until(async () => (await page.locator('article.alt').count()) === 2, 'two beat sequences');
   let releasePick!: () => void;
   const holdPick = new Promise<void>((resolve) => { releasePick = resolve; });
@@ -182,20 +231,20 @@ try {
   await page.locator('article.alt').nth(0).getByRole('button', { name: 'Pick this one' }).click();
   await pendingPick;
   try {
-    if (!(await page.getByRole('button', { name: 'Use defaults for the rest' }).isDisabled())) {
+    if (!(await page.locator('main').getByRole('button', { name: 'Use defaults for the rest' }).isDisabled())) {
       throw new Error('Defaults are available while the selected chapter is still saving');
     }
   } finally {
     releasePick();
   }
-  await page.getByRole('button', { name: 'Use defaults for the rest' }).click();
+  await page.locator('main').getByRole('button', { name: 'Use defaults for the rest' }).click();
   await page.getByRole('heading', { name: 'Write the scenes' }).waitFor();
   step('cards: picked one chapter, defaulted the rest');
 
-  await page.getByRole('button', { name: /Write all/ }).click();
-  await page.getByRole('button', { name: 'Continue to review' }).waitFor({ timeout: 60000 });
-  await page.getByRole('button', { name: 'Continue to review' }).click();
-  await page.getByRole('button', { name: 'Run the first reader' }).click();
+  await page.locator('main').getByRole('button', { name: /Write all/ }).click();
+  await page.locator('main').getByRole('button', { name: 'Continue to review' }).waitFor({ timeout: 60000 });
+  await page.locator('main').getByRole('button', { name: 'Continue to review' }).click();
+  await page.locator('main').getByRole('button', { name: 'Run the first reader' }).click();
   await page.getByRole('heading', { name: 'Reader report' }).waitFor();
   await page.locator('svg.chart').waitFor();
   const proj = await api('/project');
@@ -411,11 +460,12 @@ try {
   await approvalDialog.getByRole('button',{ name: 'Close' }).first().click();
   step('scene approval: previewed an entering state, saved an isolated experiment and accepted the reviewed passage');
   await page.getByRole('button',{ name: 'Director Chat',exact: true }).click();
+  if (!(await page.locator('#director-pane .director-tools').evaluate(el => el.hasAttribute('open')))) await page.locator('#director-pane .director-tools > summary').click();
   await page.getByLabel('Direction',{ exact: true }).selectOption('compare');
   await page.getByLabel('Message to the Director').fill('Compare two ways to reveal the news.');
   await page.getByRole('button',{ name: 'Send direction' }).click();
   const exchange = page.getByRole('region',{ name: 'Saved conversation' });
-  const comparison = exchange.getByRole('group',{ name: 'Planning options' });
+  const comparison = exchange.locator('article').filter({ has: page.getByRole('heading',{ name: 'Compare two ways to reveal the news.' }) }).getByRole('group',{ name: 'Planning options' });
   await comparison.getByRole('checkbox').nth(0).check();
   await comparison.getByRole('checkbox').nth(1).check();
   await comparison.getByLabel('Your reason').fill('Use the question and the physical reaction.');
@@ -433,6 +483,7 @@ try {
   await page.getByLabel('Message to the Director').waitFor();
   if (await page.getByLabel('Message to the Director').inputValue() !== 'An unfinished question about her voice.') throw new Error('The reopened conversation lost its composer.');
   step('Director Chat: cited the source, blended two choices and preserved the unsent composer through navigation and reload');
+  if (!(await page.locator('#director-pane .director-tools').evaluate(el => el.hasAttribute('open')))) await page.locator('#director-pane .director-tools > summary').click();
   await page.getByLabel('Direction',{ exact: true }).selectOption('discover');
   await page.getByLabel('Message to the Director').fill('Propose two new dossiers and one rule.');
   await page.getByRole('button',{ name: 'Send direction' }).click();

@@ -11,7 +11,9 @@ export const interviewer = defineAgent({
       `## Premise\n${i.premise}`,
       settled(i.known),
       i.answers.length ? `## Answers so far\n${i.answers.map((a) => `**${a.question}**\n${a.answer}`).join('\n\n')}` : '## Answers so far\n(none yet)',
-      i.answers.length ? 'You have one round of answers. Write the intent now (done: true).' : 'Ask your questions, or write the intent if the premise already answers them.',
+      i.existing_questions
+        ? 'Return these exact questions in this order, each with three distinct possible answers grounded in the premise. Set done to false.\n'+JSON.stringify(i.existing_questions)
+        : i.answers.length ? 'You have one round of answers. Write the intent now (done: true).' : 'Ask your questions with three possible answers each, or write the intent if the premise already answers them.',
     ]
       .filter(Boolean)
       .join('\n\n'),

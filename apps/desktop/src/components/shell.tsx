@@ -210,7 +210,7 @@ const TITLES: Record<View, string> = {
 };
 
 export function TopBar() {
-  const { project, route, go, setPalette, toast, refresh, fail } = useApp();
+  const { project, route, go, directorOpen, setDirectorOpen, setPalette, toast, refresh, fail } = useApp();
   const prompt = usePrompt();
   const [menu, setMenu] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -289,7 +289,7 @@ export function TopBar() {
           </>
         )}
       </div>
-      <div className="spacer" /><ThemeToggle />
+      <div className="spacer" /><Button id="director-toggle" size="sm" variant="ghost" icon={<NotebookPen />} aria-label={directorOpen ? 'Hide Director pane' : 'Open Director pane'} aria-expanded={directorOpen} aria-controls="director-pane" onClick={() => setDirectorOpen(!directorOpen)}>Director</Button><ThemeToggle />
       {project.mode === 'offline' && (
         <span className="badge warning" title="book.yaml uses the offline provider: placeholder output, no API calls. Change models in Settings.">
           <CloudOff /> Offline models

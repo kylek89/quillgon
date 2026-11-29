@@ -5,6 +5,8 @@ import { SavedSource } from '../components/saved-source';
 import { get, post, put } from '../lib/api';
 import { useApp } from '../lib/app';
 import { ContextInspector } from './context-inspector';
+import { useDirectorWorkspace } from './director-workspace';
+import { NotebookPen, X } from 'lucide-react';
 
 type Turn = ReturnType<typeof directorTurns>[number];
 type Choice = ReturnType<typeof planningChoices>[number];
@@ -52,13 +54,25 @@ function Comparison({ turn,index,existing,refresh }: { turn: Turn;index: number;
   </fieldset>;
 }
 export function DirectorChat({ at }: { at?: string }) {
-  const { project,go,job } = useApp();
+  const { project,go,job,directorOpen,setDirectorOpen,route,toast } = useApp();
+  const workspace = useDirectorWorkspace();
+  const log = useRef<HTMLElement>(null);
   const localKey = 'quillgon-director:' + (project?.book.book_id ?? project?.dir);
   const [room,setRoom] = useState<Room | null>(null),[draft,setDraft] = useState<DirectorDraft | null>(null);
   const [scene,setScene] = useState(''),[error,setError] = useState(''),[busy,setBusy] = useState(false);
   const messageBox = useRef<HTMLTextAreaElement>(null), basis = useRef(''), pending = useRef<DirectorDraft | null>(null);
   const queue = useRef(Promise.resolve()), timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const draftRef = useRef(draft); draftRef.current = draft;
+  const [questionDiscussion, setQuestionDiscussion] = useState(false);
+  useEffect(() => {
+    const discuss = () => {
+      setQuestionDiscussion(true);
+      requestAnimationFrame(() => messageBox.current?.focus({preventScroll:true}));
+    };
+    window.addEventListener('quillgon:discuss-intent',discuss);
+    return () => window.removeEventListener('quillgon:discuss-intent',discuss);
+  },[]);
+  useEffect(() => setQuestionDiscussion(false),[route.view,route.id]);
   const bookId = project?.book.book_id;
   const flush = useCallback(() => {
     const next = pending.current; if (!next) return; pending.current = null;
@@ -82,8 +96,9 @@ export function DirectorChat({ at }: { at?: string }) {
       if (at && !at.startsWith('scene--')) initial = { ...initial,viewTurn: at };
       setDraft(initial);
       requestAnimationFrame(() => {
-        if (initial.focus === 'message') { messageBox.current?.focus(); messageBox.current?.setSelectionRange(initial.cursor,initial.cursor); }
-        if (initial.viewTurn) document.getElementById('turn-' + initial.viewTurn)?.scrollIntoView({ block: 'nearest' });
+        if (location.hash.startsWith('#/director') && initial.focus === 'message') { messageBox.current?.focus(); messageBox.current?.setSelectionRange(initial.cursor,initial.cursor); }
+        if (at && initial.viewTurn) document.getElementById('turn-' + initial.viewTurn)?.scrollIntoView({ block: 'nearest' });
+        else if (log.current) log.current.scrollTop = log.current.scrollHeight;
       });
     },e => { if (active) setError(e.message); });
     return () => { active = false; clearTimeout(timer.current); flush(); };
@@ -94,20 +109,41 @@ export function DirectorChat({ at }: { at?: string }) {
     clearTimeout(timer.current); timer.current = setTimeout(flush,220);
   }
   async function reload() { setRoom(await get<Room>('/director')); }
-  async function send() {
-    if (!draft) return; setBusy(true); setError('');
+  async function send(brainstorm = false) {
+    if (!draft || busy) return; setBusy(true); setError('');
     try {
-      const sent = draft, result = await job<Turn>('/director/turns',{ ...sent,id: crypto.randomUUID() },'Director Chat');
+      const page = workspace.read()?.page;
+      const sent = brainstorm ? { ...draft, mode:'compare' as const, options:3, targets:[], context:undefined, topic:null,
+        message:'Brainstorm three fresh alternatives to the displayed choices for this question: '+page?.question }
+        : questionDiscussion && page?.question ? { ...draft, mode:'discuss' as const, targets:[], context:undefined, topic:null } : draft;
+      const result = await job<Turn>('/director/turns',{ ...sent,book:bookId,workspace:page,id: crypto.randomUUID() },'Director Chat');
       await reload();
-      if (draftRef.current?.message === sent.message) update({ ...draftRef.current,message: '',cursor: 0,viewTurn: result.request.id });
+      if (!brainstorm && draftRef.current?.message === sent.message) update({ ...draftRef.current,message: '',cursor: 0,viewTurn: result.request.id });
+      requestAnimationFrame(() => document.getElementById('turn-'+result.request.id)?.scrollIntoView({block:'nearest'}));
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
-  return <div className="page"><div className="page-inner stack lg"><h1>Director Chat</h1>{error && <p role="alert">{error}</p>}
-    {room && draft && <><section className="stack" aria-label="Saved conversation">{room.turns.map(turn => <article className="card stack" key={turn.request.id} id={'turn-' + turn.request.id}>
+  const close = () => {setDirectorOpen(false);requestAnimationFrame(()=>document.getElementById('director-toggle')?.focus());};
+  const {summary} = workspace;
+  return <aside id="director-pane" className="director-pane" aria-label="Director Chat" hidden={!directorOpen} onKeyDown={e=>{if(e.key==='Escape' && !e.defaultPrevented){e.stopPropagation();close();}}}>
+    <header className="director-head"><NotebookPen size={17}/><h2>Director Chat</h2><Button iconOnly icon={<X/>} aria-label="Close Director pane" onClick={close}/></header>
+    <div className="director-context"><strong>{summary.title}</strong>{summary.focus && <span title={summary.focus}>{summary.focus}</span>}</div>
+    {error && <p className="director-error" role="alert">{error}</p>}
+    {room && draft && <><section className="director-log stack" ref={log} aria-label="Saved conversation">{room.turns.map(turn => <article className="stack" key={turn.request.id} id={'turn-' + turn.request.id}>
       <h3>{turn.request.message}</h3>{turn.replies.map((r,i) => <div key={i} className="stack"><p>{r.answer}</p>
         <Button onClick={() => { update({ ...draft,viewTurn: turn.request.id }); go('activity',turn.run); }}>Call {r.call} · {r.model}</Button>
         {r.citations.map((c,j) => <SavedSource key={j} citation={c} label={'Read source ' + (j+1)} />)}
-        {r.options.length > 0 && <Comparison turn={turn} index={i} existing={room.choices.find(c => c.current.turn === turn.request.id && c.current.reply === i)} refresh={reload} />}</div>)}
+        {r.options.length > 0 && (turn.request.workspace?.question
+          ? <ol className="director-answers">{r.options.map((option,n) => <li key={n}>
+            <strong>{option.label}</strong><p>{option.approach}</p>
+            {option.tradeoff && <p className="muted">{option.tradeoff}</p>}
+            {route.view==='build' && summary.question===turn.request.workspace?.question &&
+              <Button size="sm" onClick={() => {
+                window.dispatchEvent(new CustomEvent('quillgon:use-intent-answer',{detail:{question:turn.request.workspace!.question,text:option.approach}}));
+                if (!window.matchMedia('(min-width: 1100px)').matches) setDirectorOpen(false);
+                toast({kind:'success',message:'Answer added to the interview'});
+              }}>Use answer {n+1}</Button>}
+          </li>)}</ol>
+          : <Comparison turn={turn} index={i} existing={room.choices.find(c => c.current.turn === turn.request.id && c.current.reply === i)} refresh={reload} />)}</div>)}
       {turn.issues.map((issue,i) => <p key={i}>{issue}</p>)}
       {turn.discoveries?.map((d,i) => {
         const decision = room.decisions[turn.request.id + '/' + i];
@@ -121,9 +157,15 @@ export function DirectorChat({ at }: { at?: string }) {
             <Button disabled={busy} onClick={() => decide('accepted')}>Add to book</Button><Button disabled={busy} onClick={() => decide('rejected')}>Decline</Button></div>}</section>;
       })}
       {turn.proposal && <Button onClick={() => { update({ ...draft,viewTurn: turn.request.id }); go('edits',turn.proposal!); }}>Review proposed changes</Button>}
-    </article>)}</section><section className="card stack" aria-label="Director composer">
+    </article>)}</section><section className="director-composer stack" aria-label="Director composer">
+      <div className="director-actions">
+        {summary.next && <Button size="sm" onClick={workspace.advance} aria-label={'Next step · '+summary.next}>{summary.next}</Button>}
+        {summary.generate && <Button size="sm" onClick={workspace.generate} aria-label={'Planning action · '+summary.generate}>{summary.generate}</Button>}
+        {summary.question && <Button size="sm" disabled={busy} onClick={()=>send(true)}>Brainstorm answers</Button>}
+      </div>
+      <details className="director-tools" open={at?.startsWith('scene--') || undefined}><summary>Direction, sources and targets</summary><div className="stack">
       <ContextInspector topics={room.topics} active={draft.context} onUse={context => update({ ...draft,context })} />
-      <Field label="Direction"><select className="select" value={draft.mode} onChange={e => update({ ...draft,mode: e.target.value as DirectorDraft['mode'] })}>
+      <Field label="Direction"><select className="select" value={questionDiscussion && summary.question ? 'discuss' : draft.mode} onChange={e => { setQuestionDiscussion(false); update({ ...draft,mode: e.target.value as DirectorDraft['mode'] }); }}>
         <option value="discuss">Discuss</option><option value="compare">Compare planning options</option><option value="discover">Propose dossiers, rules and story discoveries</option><option value="revise">Revise selected passages</option><option value="continue">Continue at the cursor</option></select></Field>
       {draft.mode === 'compare' && <Field label="Number of options"><input className="input" type="number" min={1} max={8} value={draft.options} onChange={e => update({ ...draft,options: Number(e.target.value) })} /></Field>}
       <Field label="Book topic"><select className="select" value={draft.topic ? draft.topic.kind + '/' + draft.topic.key : ''} onChange={e => {
@@ -137,10 +179,11 @@ export function DirectorChat({ at }: { at?: string }) {
       {room.pins.pins.map((p,i) => <div key={i}><SavedSource citation={p} label={'Pinned source ' + (i+1)} /><Button onClick={async () => {
         try { await put('/sources/pins/book-director',{ basis: room.pins.basis,pins: room.pins.pins.filter((_,j) => i !== j) }); await reload(); } catch (e) { setError((e as Error).message); }
       }}>Unpin source</Button></div>)}
-      <Field label="Message to the Director"><textarea ref={messageBox} className="textarea" rows={4} maxLength={5000} value={draft.message}
+      </div></details>
+      <Field label="Message to the Director"><textarea ref={messageBox} className="textarea" rows={2} maxLength={5000} value={draft.message}
         onChange={e => update({ ...draft,message: e.target.value,focus: 'message',cursor: e.target.selectionStart })}
         onSelect={e => { if (draft.focus !== 'message' || draft.cursor !== e.currentTarget.selectionStart) update({ ...draft,focus: 'message',cursor: e.currentTarget.selectionStart }); }} /></Field>
-      <div><Button variant="primary" disabled={busy || !draft.message.trim() || (['revise','continue'].includes(draft.mode) && !draft.targets.length)} onClick={send}>Send direction</Button></div>
+      <div><Button variant="primary" disabled={busy || !draft.message.trim() || (!(questionDiscussion && summary.question) && ['revise','continue'].includes(draft.mode) && !draft.targets.length)} onClick={()=>send()}>{busy?'Thinking…':'Send direction'}</Button></div>
     </section></>}
-  </div></div>;
+  </aside>;
 }

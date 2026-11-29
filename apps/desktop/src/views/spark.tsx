@@ -153,7 +153,7 @@ export function IdeaStep({ job }: { job: any }) {
             </Field>
           </div>
           <div className="btn-row" style={{ marginTop: 14 }}>
-            <Button variant="primary" icon={<Sparkles />} onClick={diverge} disabled={!seed.trim() || !!busy}>
+            <Button data-director-generate="" variant="primary" icon={<Sparkles />} onClick={diverge} disabled={!seed.trim() || !!busy}>
               {board.pile.length ? 'More ideas' : 'Show me ideas'}
             </Button>
             <span className="faint" style={{ fontSize: 'var(--fs-label)' }}>
@@ -348,7 +348,7 @@ export function IdeaStep({ job }: { job: any }) {
               </li>
             </ol>
             <div className="btn-row" style={{ marginTop: 18 }}>
-              <Button variant="primary" icon={<ArrowRight />} onClick={finish} disabled={!ready}>
+              <Button data-director-next="Use this premise and continue to Intent" variant="primary" icon={<ArrowRight />} onClick={finish} disabled={!ready}>
                 Use this premise
               </Button>
               {!ready && <span className="faint" style={{ fontSize: 'var(--fs-label)' }}>Choose at least a one-sentence version first.</span>}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ArrowRight, Check, MessageCircleQuestion, Pin, Plus, RefreshCw, Sparkles, Wand2, X, PenLine, Telescope, Shuffle, Layers, BookText, Pencil, ScanSearch, Link2 } from 'lucide-react';
 import { get, post } from '../lib/api';
 import { useApp } from '../lib/app';
@@ -8,6 +8,8 @@ import { Badge, Button, Empty, Field, ListEditor, Working, Avatar } from '../com
 import { Stepper, STAGES } from './dashboard';
 import { IdeaStep } from './spark';
 import { FindingList } from './critique';
+import { IntentAnswers } from './intent-answers';
+import { useBookForm } from '../hooks/use-book-form';
 
 interface PipelineState {
   stage: string;
@@ -41,7 +43,7 @@ export function Build({ step }: { step?: string }) {
         </div>
         <Stepper stage={stage} current={current} onPick={(id) => go('build', id)} />
         {current === 'idea' && <IdeaStep job={job} />}
-        {current === 'intent' && <IntentStep state={state} reload={load} job={job} />}
+        {current === 'intent' && state && <IntentStep state={state} reload={load} job={job} />}
         {current === 'plot-points' && <PlotPointsStep reload={load} job={job} />}
         {current === 'structure' && <StructureStep state={state} reload={load} job={job} />}
         {current === 'cards' && <CardsStep state={state} reload={load} job={job} />}
@@ -57,30 +59,27 @@ export function Build({ step }: { step?: string }) {
 function IntentStep({ state, reload, job }: { state: PipelineState | null; reload: () => void; job: any }) {
   const { project: p, job: run, refresh, toast, go } = useApp();
   const iv = state?.interview;
-  // An unrelated snapshot refresh must preserve the intent currently being edited.
-  const bookIntent = useRef(p!.intent);
-  bookIntent.current = p!.intent;
-  const [premise, setPremise] = useState(p!.intent.premise || iv?.premise || '');
-  const [answers, setAnswers] = useState<string[]>([]);
-  const [draft, setDraft] = useState<Intent | null>(null);
+  const formKey = 'quillgon-intent:' + (p!.book.book_id ?? p!.dir);
+  const [premise, setPremise, clearPremise] = useBookForm(formKey + ':premise', iv?.premise || p!.intent.premise || '');
+  const savedIntent = iv?.intent ? { ...p!.intent, ...iv.intent } : p!.intent.approved ? p!.intent : null;
+  const [draft, setDraft, clearDraft] = useBookForm<Intent | null>(formKey + ':draft', savedIntent);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (iv?.intent) setDraft({ ...bookIntent.current, ...iv.intent } as Intent);
-    else if (bookIntent.current.approved) setDraft(bookIntent.current);
-  }, [iv]);
-  useEffect(() => {
-    if (iv?.questions) setAnswers((a) => iv.questions.map((_, i) => a[i] ?? ''));
-  }, [iv?.questions]);
-
-  const ask = async (withAnswers: boolean) => {
+  const ask = async (answers: InterviewState['answers'] = []) => {
     setBusy(true);
     try {
-      const r = await run<InterviewState>('/pipeline/interview', { premise, answers: withAnswers ? iv!.questions.map((q, i) => ({ question: q, answer: answers[i] ?? '' })) : [] }, 'Interview');
-      if (r.intent) setDraft({ ...p!.intent, ...r.intent } as Intent);
-      reload();
+      await run<InterviewState>('/pipeline/interview', { premise, answers }, 'Interview');
+      clearDraft();
+      await reload();
     } finally {
       setBusy(false);
     }
+  };
+  const suggest = async () => {
+    setBusy(true);
+    try {
+      await run('/pipeline/interview-options', {}, 'Interview suggestions');
+      await reload();
+    } finally { setBusy(false); }
   };
   const approve = async () => {
     try {
@@ -90,6 +89,7 @@ function IntentStep({ state, reload, job }: { state: PipelineState | null; reloa
       return;
     }
     toast({ kind: 'success', message: 'Intent approved', detail: 'Every agent reads it, and its hard rules, on every call.' });
+    clearPremise(); clearDraft();
     await refresh();
     go('build', 'plot-points');
   };
@@ -105,7 +105,7 @@ function IntentStep({ state, reload, job }: { state: PipelineState | null; reloa
         </Field>
         {!iv?.questions.length && !draft && (
           <div className="btn-row" style={{ marginTop: 16 }}>
-            <Button variant="primary" icon={<MessageCircleQuestion />} onClick={() => ask(false)} disabled={!premise.trim() || busy}>
+            <Button data-director-next="Start the interview" variant="primary" icon={<MessageCircleQuestion />} onClick={() => ask()} disabled={!premise.trim() || busy}>
               Ask me what you need to know
             </Button>
           </div>
@@ -113,24 +113,7 @@ function IntentStep({ state, reload, job }: { state: PipelineState | null; reloa
       </div>
       {busy && <Working job={job} fallback="Thinking about what to ask" />}
       {iv?.questions.length && !draft ? (
-        <div className="card">
-          <div className="card-head">
-            <h3>A few questions</h3>
-            <span className="muted">Only what can’t be inferred from your premise.</span>
-          </div>
-          <div className="stack lg">
-            {iv.questions.map((q, i) => (
-              <Field key={i} label={<span style={{ color: 'var(--text)', fontSize: 14 }}>{q}</span>}>
-                <textarea className="textarea" rows={2} value={answers[i] ?? ''} onChange={(e) => setAnswers(answers.map((a, j) => (j === i ? e.target.value : a)))} />
-              </Field>
-            ))}
-          </div>
-          <div className="btn-row" style={{ marginTop: 16 }}>
-            <Button variant="primary" icon={<Sparkles />} onClick={() => ask(true)} disabled={busy}>
-              Draft the intent
-            </Button>
-          </div>
-        </div>
+        <IntentAnswers book={p!.dir} interview={iv} busy={busy} suggest={suggest} draft={ask} />
       ) : null}
       {draft && (
         <div className="card">
@@ -158,7 +141,7 @@ function IntentStep({ state, reload, job }: { state: PipelineState | null; reloa
             </Field>
           </div>
           <div className="btn-row" style={{ marginTop: 20 }}>
-            <Button variant="primary" icon={<Check />} onClick={approve}>
+            <Button data-director-next={p!.intent.approved ? undefined : "Approve and continue to Plot points"} variant="primary" icon={<Check />} onClick={approve}>
               {p!.intent.approved ? 'Save intent' : 'Approve and continue'}
             </Button>
             {!p!.intent.approved && (
@@ -255,17 +238,17 @@ function PlotPointsStep({ reload, job }: { reload: () => void; job: any }) {
         </div>
       ) : (
         <div className="btn-row">
-          <Button variant="primary" icon={<Sparkles />} onClick={propose} disabled={busy}>
+          <Button data-director-generate="" variant="primary" icon={<Sparkles />} onClick={propose} disabled={busy}>
             {pinned.length ? 'Propose the turning points between these' : 'Propose turning points'}
           </Button>
         </div>
       )}
       {pinned.length > 0 && !proposed.length && (
         <div className="btn-row">
-          <Button variant="primary" icon={<ArrowRight />} onClick={finish}>
+          <Button data-director-next="" variant="primary" icon={<ArrowRight />} onClick={finish}>
             Continue to structure
           </Button>
-          <Button variant="ghost" icon={<Sparkles />} onClick={propose} disabled={busy}>
+          <Button data-director-generate="" variant="ghost" icon={<Sparkles />} onClick={propose} disabled={busy}>
             Propose more
           </Button>
         </div>
@@ -344,7 +327,7 @@ function StructureStep({ state, reload, job }: { state: PipelineState | null; re
   return (
     <div className="stack lg">
       {!alts.length && !busy && (
-        <Empty icon={<Shuffle />} title="Three different books" actions={<Button variant="primary" icon={<Sparkles />} onClick={() => propose()}>Propose three structures</Button>}>
+        <Empty icon={<Shuffle />} title="Three different books" actions={<Button data-director-generate="" variant="primary" icon={<Sparkles />} onClick={() => propose()}>Propose three structures</Button>}>
           One shaped the way most readers would expect, one that breaks an expectation, and one wild card. You’re choosing between genuinely different books, not three versions of the same one.
         </Empty>
       )}
@@ -391,7 +374,7 @@ function StructureStep({ state, reload, job }: { state: PipelineState | null; re
             <Button icon={<ScanSearch />} onClick={critique} disabled={busy || judging}>
               {critiques ? 'Critique again' : 'Critique them first'}
             </Button>
-            <Button variant="ghost" icon={<RefreshCw />} onClick={() => propose(true)} disabled={busy || judging}>
+            <Button data-director-generate="" variant="ghost" icon={<RefreshCw />} onClick={() => propose(true)} disabled={busy || judging}>
               Show me more alternatives
             </Button>
           </div>
@@ -486,14 +469,14 @@ function CardsStep({ state, reload, job }: { state: PipelineState | null; reload
                 ) : null;
               })}
             </div>
-            <Button variant="ghost" size="sm" icon={<RefreshCw />} onClick={propose} disabled={busy} style={{ marginTop: 8 }}>
+            <Button data-director-generate="" variant="ghost" size="sm" icon={<RefreshCw />} onClick={propose} disabled={busy} style={{ marginTop: 8 }}>
               Propose new alternatives
             </Button>
           </div>
         )}
         {busy && <Working job={job} fallback="Planning beat sequences" />}
         {ch && !ch.scenes.length && !alts && !busy && (
-          <Empty icon={<BookText />} title="Two ways to tell this chapter" actions={<Button variant="primary" icon={<Sparkles />} onClick={propose}>Propose two beat sequences</Button>}>
+          <Empty icon={<BookText />} title="Two ways to tell this chapter" actions={<Button data-director-generate="" variant="primary" icon={<Sparkles />} onClick={propose}>Propose two beat sequences</Button>}>
             One expected, one that does something different with the same material.
           </Empty>
         )}
@@ -570,7 +553,7 @@ function ProseStep({ job }: { job: any }) {
             {unwritten.length ? `Write all ${plural(unwritten.length, 'remaining scene')}` : 'Everything is written'}
           </Button>
           {!unwritten.length && (
-            <Button icon={<Telescope />} onClick={() => go('build', 'complete')}>
+            <Button data-director-next="" icon={<Telescope />} onClick={() => go('build', 'complete')}>
               Continue to review
             </Button>
           )}
@@ -620,7 +603,7 @@ function ReviewStep() {
       title={p!.reader ? 'Read it again' : 'Read it like a stranger would'}
       actions={
         <>
-          <Button variant="primary" icon={<Telescope />} onClick={read} disabled={busy}>
+          <Button data-director-next="" variant="primary" icon={<Telescope />} onClick={read} disabled={busy}>
             Run the first reader
           </Button>
           <Button icon={<Plus />} onClick={() => run('/quality/continuity', {}, 'Continuity').then(() => toast({ kind: 'success', message: 'Continuity checked' }))}>

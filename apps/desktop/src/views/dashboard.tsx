@@ -77,7 +77,7 @@ function lifeNext(p: Snapshot): { label: string; stage: string; view: Parameters
   return { label: 'Start a session', stage: 'Gathering', view: 'sessions' };
 }
 
-function nextStep(p: Snapshot): { label: string; view: Parameters<ReturnType<typeof useApp>['go']>[0]; id?: string } {
+export function nextStep(p: Snapshot): { label: string; view: Parameters<ReturnType<typeof useApp>['go']>[0]; id?: string } {
   if (p.life) return lifeNext(p);
   if (p.ripple) return { label: 'Continue the ripple review', view: 'ripple' };
   const conflict = p.scenes.find((s) => s.sync === 'conflict');

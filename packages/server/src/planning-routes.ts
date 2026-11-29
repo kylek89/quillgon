@@ -9,7 +9,7 @@ export function registerPlanningRoutes(r: RegisterRoute) {
     const P = pl(engine).proposals;
     return {
       stage: engine.store.book.stage,
-      interview: P.get('interview'),
+      interview: pl(engine).currentInterview(),
       structures: P.get('structures'),
       cast: P.get('cast'),
       structureCritiques: P.get('structure-critiques'),
@@ -18,6 +18,7 @@ export function registerPlanningRoutes(r: RegisterRoute) {
     };
   });
   r('POST', '/api/pipeline/interview', ({ engine, body, server }) => server.job('interview', () => pl(engine).interview(body.premise, body.answers ?? [])));
+  r('POST', '/api/pipeline/interview-options', ({ engine, server }) => server.job('interview suggestions', () => pl(engine).suggestInterviewAnswers()));
   r('POST', '/api/pipeline/approve-intent', ({ engine, body }) => pl(engine).approveIntent(body.intent));
   r('POST', '/api/pipeline/pin-plot-point', async ({ engine, body }) => {
     const pp = pl(engine).pinPlotPoint(body.plotPoint);

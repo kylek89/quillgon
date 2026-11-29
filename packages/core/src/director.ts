@@ -3,7 +3,7 @@ import { useProcedures } from './procedures.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { DirectorInput, DirectorMode, DirectorOutput } from './agents/director.js';
+import { DirectorInput, DirectorMode, DirectorOutput, DirectorWorkspace } from './agents/director.js';
 import { PassageCitation, SourceKind } from './source-fields.js';
 import { pinCurrentSource, savedSource } from './citations.js';
 import { chatPins } from './attachments.js';
@@ -27,9 +27,10 @@ const target = z.object({ scene: z.string().min(1).max(250),direction: z.string(
   revision: z.string().regex(/^[a-f0-9]{64}$/).optional() });
 export const DirectorRequest = z.object({ id: z.uuid(),message: z.string().trim().min(1).max(5000),mode: DirectorMode,options: natural.min(1).max(8).default(2),
   context: z.uuid().optional(),
+  workspace: DirectorWorkspace.optional(),
   targets: z.array(target).max(16).default([]),topic: z.object({ kind: SourceKind,key: z.string() }).nullable().default(null) });
 export type DirectorRequest = z.infer<typeof DirectorRequest>;
-export const DirectorDraft = DirectorRequest.omit({ id: true }).extend({ message: z.string().max(5000).default(''),mode: DirectorMode.default('discuss'),
+export const DirectorDraft = DirectorRequest.omit({ id: true, workspace: true }).extend({ message: z.string().max(5000).default(''),mode: DirectorMode.default('discuss'),
   focus: z.string().max(100).default(''),cursor: natural.default(0),viewTurn: z.string().max(100).default('') });
 export type DirectorDraft = z.infer<typeof DirectorDraft>;
 const composer = 'sources/director/composer.json';
@@ -162,7 +163,12 @@ export async function directBook(engine: Engine, raw: unknown, trace: Trace) {
         if (!safe) throw new Error('This source is unavailable to the selected viewpoint.');
         shared.unshift(safe);
       }
-      if (!source && !shared.length && !freshContext) shared.push(pinCurrentSource(store,'planning','intent'));
+      if (!source && !shared.length && !freshContext) {
+        const page = request.workspace;
+        if (page?.view === 'scene' && page.id && store.project.scenes.has(page.id)) shared.push(pinCurrentSource(store,'card',page.id));
+        else if (page?.view === 'characters' && page.id && store.project.characters.has(page.id)) shared.push(pinCurrentSource(store,'character',page.id));
+        else shared.push(pinCurrentSource(store,'planning',page?.view === 'outline' ? 'outline' : page?.view === 'build' && page.id === 'idea' ? 'board' : 'intent'));
+      }
       if (earlier.length && !freshContext) {
         const p = pinCurrentSource(store,'approved',earlier.at(-1)!); shared.push({ ...p,start: Math.max(0,p.end-850) });
       }
@@ -186,7 +192,7 @@ export async function directBook(engine: Engine, raw: unknown, trace: Trace) {
           before: source.passage.slice(Math.max(0,range.start-1000),range.start),after: request.mode === 'continue' ? '' : source.passage.slice(range.end,range.end+400),
           passage: editing ? original : (windows[0]?.text ?? '').slice(0,3000),words: goal,sceneLimit: t.sceneLimit } : null;
         const history = old.filter(o => {
-          if (freshContext || o.request.context) return false;
+          if (freshContext || o.request.context || (t && o.request.workspace)) return false;
           if (!t) return true;
           const prior = o.request.targets[0];
           if (boundary || o.request.targets.length !== 1 || prior?.scene !== t.scene || !source || !prior.revision || prior.revision !== source.revision) return false;
@@ -196,12 +202,16 @@ export async function directBook(engine: Engine, raw: unknown, trace: Trace) {
         }).slice(-3)
           .flatMap(o => [o.request.message.slice(0,700),o.replies[0]?.answer.slice(0,700) ?? '']);
         const input = DirectorInput.parse({ procedures:useProcedures(store,'director'),mode: request.mode,message: request.message,options: request.options,target,history,
+          workspace: request.workspace && (t || freshContext)
+            ? { view:request.workspace.view, id:request.workspace.id, title:request.workspace.view, focus:'', work:'', next:'' }
+            : request.workspace,
           ...(request.mode === 'discover' ? { quantities: requestedDiscoveries(request.message) } : {}),
           sources: windows.map((w,i) => ({ slot: i+1,title: w.title,text: w.text })) });
         const out = DirectorOutput.parse(await engine.agents.direct(input));
         if (request.mode === 'compare' && out.options.length !== request.options) throw new Error('The comparison did not contain the requested number of options.');
         const cited = evidence(windows,out), detail = trace.current();
-        if (windows.length && !cited.length) throw new Error('The answer did not cite a supplied source.');
+        const pageDiscussion = input.workspace?.work && ['discuss','compare'].includes(request.mode);
+        if (windows.length && !cited.length && !pageDiscussion) throw new Error('The answer did not cite a supplied source.');
         if (request.mode === 'discover') {
           const items = out.discoveries ?? [], expected = input.quantities ?? {};
           for (const [kind,n] of Object.entries(expected)) if (items.filter(v => v.kind === kind).length !== n)

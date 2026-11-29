@@ -131,7 +131,7 @@ try {
   await page
     .getByLabel('Your answer')
     .fill('The third call is where deals are won. First, you open with what changed since last time. Then you ask one question about their deadline. Most people give up after two calls. It works because buyers are busy, not uninterested. Call fifty leads five times each: 20% of 50 is 12 meetings.');
-  await page.getByRole('button', { name: 'Send' }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
   await page.locator('.ladder li.yes', { hasText: 'The steps' }).waitFor();
   await page.locator('.ladder li', { hasText: 'A real case' }).waitFor();
   if (await page.locator('.ladder li', { hasText: 'Who was there' }).count()) throw new Error('a lesson should not show memoir rungs');

@@ -34,7 +34,7 @@ import { ResearchView } from './views/research';
 import { cx, isMac, loadPref } from './lib/util';
 
 function Shell() {
-  const { project, loading, route, focus } = useApp();
+  const { project, loading, route, focus, directorOpen, directorAnchor } = useApp();
   const [rail, toggleRail] = useRail();
   useShortcuts(toggleRail);
   useEffect(() => {
@@ -59,7 +59,7 @@ function Shell() {
   const view = (() => {
     switch (route.view) {
       case 'build':
-        return project.life ? <Shaping /> : <Build step={route.id} />;
+        return project.life ? <Shaping /> : <Build key={project.dir} step={route.id} />;
       case 'outline':
         return <Outline />;
       case 'scene':
@@ -91,7 +91,7 @@ function Shell() {
       case 'edits':
         return <EditReview key={project.dir + (route.id ?? '')} id={route.id} />;
       case 'director':
-        return <DirectorChat key={project.dir} at={route.id} />;
+        return <Dashboard />;
       case 'world':
         return <WorldMaterials key={project.dir + (route.id ?? '')} initial={route.id} />;
       case 'find':
@@ -116,9 +116,10 @@ function Shell() {
       <a className="skip-link" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
       <Sidebar rail={rail} onToggle={toggleRail} />
       <TopBar />
-      <main className="main" id="main" tabIndex={-1}>
-        {view}
-      </main>
+      <div className={cx('writing-workspace', directorOpen && 'with-director')}>
+        <main className="main" id="main" tabIndex={-1}>{view}</main>
+        <DirectorChat key={project.dir} at={directorAnchor} />
+      </div>
       <StatusBar />
       <PlaybackControls key={project.dir} />
       <ActivityAnnouncement key={'activity-'+project.dir} book={project.book.book_id ?? undefined} />

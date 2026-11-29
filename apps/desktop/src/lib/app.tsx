@@ -25,6 +25,9 @@ interface AppState {
   openDir: string | null;
   route: Route;
   go: (r: Route | View, id?: string) => void;
+  directorOpen: boolean;
+  directorAnchor?: string;
+  setDirectorOpen: (value: boolean) => void;
   refresh: () => Promise<void>;
   toast: (t: Omit<Toast, 'id'>) => void;
   toasts: Toast[];
@@ -68,6 +71,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [openDir, setOpenDir] = useState<string | null>(null);
   const [route, setRoute] = useState<Route>(parseHash);
+  const [directorOpen, setDirectorOpen] = useState(() => parseHash().view === 'director' || window.matchMedia('(min-width: 1280px)').matches);
+  const [directorAnchor, setDirectorAnchor] = useState<string>();
+  useEffect(() => {
+    if (route.view === 'director') { setDirectorOpen(true); setDirectorAnchor(route.id); }
+    else if (!window.matchMedia('(min-width: 1100px)').matches) setDirectorOpen(false);
+  }, [route]);
+  useEffect(() => {
+    const media = matchMedia('(min-width: 1280px)');
+    const resize = () => setDirectorOpen(media.matches || parseHash().view === 'director');
+    media.addEventListener('change', resize);
+    return () => media.removeEventListener('change', resize);
+  }, []);
   useEffect(() => restoreOrigin(),[route.view,route.id]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -198,6 +213,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const go = useCallback(
     (r: Route | View, id?: string) => {
       const next = typeof r === 'string' ? { view: r, id } : r;
+      if (next.view === 'director') { setDirectorAnchor(next.id); setDirectorOpen(true); return; }
       const hash = `#/${next.view}${next.id ? `/${encodeURIComponent(next.id)}` : ''}`;
       if (hash === location.hash) return;
       const navigate = () => {
@@ -272,8 +288,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const markSaveFailed = useCallback((message: string | null) => setSaveProblem(message), []);
 
   const value = useMemo<AppState>(
-    () => ({ project, loading, openDir, route, go, refresh, toast, toasts, dismiss, jobs, job, savedAt, markSaved, saveProblem, markSaveFailed, fail, palette, setPalette, focus, setFocus }),
-    [project, loading, openDir, route, go, refresh, toast, toasts, dismiss, jobs, job, savedAt, markSaved, saveProblem, markSaveFailed, fail, palette, focus],
+    () => ({ project, loading, openDir, route, go, directorOpen, directorAnchor, setDirectorOpen, refresh, toast, toasts, dismiss, jobs, job, savedAt, markSaved, saveProblem, markSaveFailed, fail, palette, setPalette, focus, setFocus }),
+    [project, loading, openDir, route, go, directorOpen, directorAnchor, refresh, toast, toasts, dismiss, jobs, job, savedAt, markSaved, saveProblem, markSaveFailed, fail, palette, focus],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

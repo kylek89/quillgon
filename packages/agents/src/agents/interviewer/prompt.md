@@ -10,4 +10,7 @@ Read the premise and any answers so far. Then either:
 
 2. Or, once you have enough (always after one round of answers), write the intent (`done: true`, `intent`): a sharpened `premise` (2–4 sentences, concrete, with the central question), 2–4 `themes` as short phrases, `tone` (one sentence), `hard_rules` (things the book must never do, phrased as rules), `ending_type` (one sentence), and `notes` for anything else the author said that later stages need.
 
+For each question, give three different answers the author could actually choose. Write each as a brief, complete answer in the author's voice. Ground them in the named people, conflicts or constraints of this premise. When the question asks about a tradeoff, show what each choice would cost. Avoid generic yes/no labels, restating the question, or asking another question. The interface supplies a separate write-in choice.
+
+Only the author's submitted answers are decisions. Carry chosen or written wording forward. An unanswered question stays open. Do not add unchosen suggestions to the intent.
 Use the author's own words wherever you can. Do not add plot the author did not give you.

@@ -1,4 +1,4 @@
-import { castStarterVoices } from '@quillgon/core';
+import { castStarterVoices, INTERVIEW, startingAnswers } from '@quillgon/core';
 import type { Discovery, DiscoveryKind } from '@quillgon/core';
 import type {
   AgentSuite,
@@ -61,7 +61,18 @@ export class OfflineSuite implements AgentSuite {
           to: kind === 'relationship' ? i.target?.cast[1] ?? null : null,...e });
       }
     }
-    return { discoveries,answer: evidence.length ? 'The selected sources include “' + evidence[0].quote + '”.' : 'No selected passage supplies an answer.',
+    if (i.workspace?.question && i.mode === 'compare') {
+      const variants = [
+        ['Let the answer look simple at first. A later choice exposes what it costs.', 'The reader gets to revise a first impression.'],
+        ['Have two people answer differently, and give each a good reason to believe they are right.', 'The characters carry the disagreement into later scenes.'],
+        ['Let the protagonist settle it with one irreversible act before they can explain it.', 'The consequence becomes clear before the motive does.'],
+      ];
+      variants.slice(0,options.length).forEach(([approach,tradeoff],n) => { options[n] = {label:'Answer '+(n+1),approach,tradeoff}; });
+    }
+    const reply = i.workspace?.question ? 'For “' + i.workspace.question + '”, consider which answer you want the reader to understand first.'
+      : i.workspace && /next|finished|done here/i.test(i.message) && i.workspace.next ? i.workspace.next
+      : evidence.length ? 'The selected sources include “' + evidence[0].quote + '”.' : 'No selected passage supplies an answer.';
+    return { discoveries,answer: reply,
       evidence,replacement,options,narration: replacement !== null && i.target ? { pov: i.target.pov,tense: i.target.tense,cast: i.target.cast } : null };
   }
   // ---------------------------------------------------------------- ghostwriter (life stories)
@@ -379,10 +390,13 @@ export class OfflineSuite implements AgentSuite {
     return { text: cleanDictation(raw, { level: 'light', before, names: dictionary }) };
   }
 
-  async interview({ premise, answers, known }: Parameters<AgentSuite['interview']>[0]): Promise<InterviewOutput> {
+  async interview({ premise, answers, known, existing_questions }: Parameters<AgentSuite['interview']>[0]): Promise<InterviewOutput> {
     // Only what is not already settled is asked; answers are matched back by question.
     const asked = INTERVIEW.filter((q) => !known[q.key]?.length);
-    if (!answers.length && asked.length) return { done: false, questions: asked.map((q) => q.question), needs_decision: [] };
+    if (existing_questions || (!answers.length && asked.length)) {
+      const questions = (existing_questions ?? asked.map(q => q.question)).map(question => ({ question, options: startingAnswers(question) }));
+      return { done: false, questions, needs_decision: [] };
+    }
     const a = (key: (typeof INTERVIEW)[number]['key']) => answers.find((x) => x.question === INTERVIEW.find((q) => q.key === key)!.question)?.answer?.trim() ?? '';
     const known_ = new Set<string>(INTERVIEW.map((q) => q.question));
     return {
@@ -803,12 +817,7 @@ export class OfflineSuite implements AgentSuite {
 
 // ------------------------------------------------------------------ helpers
 
-const INTERVIEW = [
-  { key: 'themes', question: 'What is this book really about, underneath the plot?' },
-  { key: 'ending_type', question: 'How should it end, and what does the ending cost?' },
-  { key: 'hard_rules', question: 'What must this book never do?' },
-  { key: 'tone', question: 'In one line, how should it feel to read?' },
-] as const;
+
 
 /** Nouns, roughly: long words that are not verb forms or plurals. */
 function nounsOf(text: string): string[] {

@@ -58,7 +58,7 @@ try {
   await page.locator('.gw-text', { hasText: 'If your life were a book' }).waitFor();
   step('the session opened with an agenda and the first question');
   await page.getByLabel('Your answer').fill("In 1962 I started at Burton's on Hudson Road. Jean Pickles sat next to me and showed me the felling.");
-  await page.getByRole('button', { name: 'Send' }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
   await page.getByText('New person: Jean Pickles').waitFor();
   await page.locator('.ladder li.yes', { hasText: 'What happened' }).waitFor();
   step('the answer was filed: a new person, a story on the ladder');
@@ -69,7 +69,7 @@ try {
   await page.getByRole('button', { name: 'Stop dictating' }).click();
   await page.waitForFunction(() => (document.querySelector('textarea[aria-label="Your answer"]') as HTMLTextAreaElement)?.value.includes('machines were so loud'));
   step('a spoken answer landed in the box, tidied');
-  await page.getByRole('button', { name: 'Send' }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
   await page.locator('.author-turn audio').first().waitFor();
   step('the recording was kept with the answer');
   await shot('session');
@@ -97,7 +97,7 @@ try {
   await page.getByRole('button', { name: 'Move on' }).click();
   await page.locator('.gw-text', { hasText: 'That’s fine.' }).waitFor();
   await page.getByLabel('Your answer').fill('In 1955 we went to Scarborough on the train with Mum and Dad. Peter Ellis was sick on the way home.');
-  await page.getByRole('button', { name: 'Send' }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
   await page.locator('.ladder-card').waitFor();
   await page.getByRole('button', { name: 'End session' }).click();
   await page.locator('.session-summary').waitFor();
