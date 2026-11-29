@@ -14,8 +14,11 @@ import { isLifeBook } from '../schemas/index.js';
 import { cardHash } from '../sync.js';
 import { timestamp } from '../util.js';
 import { relevantFacts } from '../scope.js';
+import { recordRipple,rippleAudit,savedRipples,snapshotBefore,type AuditAction } from '../ripple-history.js';
+import { atomicText } from '../file-transaction.js';
+import { useProcedures } from '../procedures.js';
 
-export type ItemStatus = 'pending' | 'proposed' | 'accepted' | 'rejected' | 'no_change' | 'conflict' | 'resolved' | 'error';
+export type ItemStatus = 'pending' | 'proposed' | 'accepted' | 'rejected' | 'deferred' | 'no_change' | 'conflict' | 'resolved' | 'error';
 export type ProseStatus = 'none' | 'pending' | 'proposed' | 'accepted' | 'rejected' | 'locked';
 
 export interface RippleItem {
@@ -76,13 +79,16 @@ export class Ripple {
     return path.join(store.dir, paths.engine, 'ripple');
   }
 
-  save() {
+  save(action?:AuditAction) {
+    recordRipple(this.store.project,this.data,action);
     const d = Ripple.dir(this.store);
     fs.mkdirSync(d, { recursive: true });
-    fs.writeFileSync(path.join(d, `${this.data.id}.json`), JSON.stringify(this.data, null, 2));
+    atomicText(path.join(d, `${this.data.id}.json`), JSON.stringify(this.data, null, 2));
   }
 
   static load(store: GraphStore, agents: AgentSuite, id: string): Ripple {
+    const historic=rippleAudit(store.dir,id);
+    if (historic) return new Ripple(store,agents,historic.data);
     const f = path.join(Ripple.dir(store), `${id}.json`);
     if (!fs.existsSync(f)) throw new Error(`no ripple "${id}"`);
     return new Ripple(store, agents, JSON.parse(fs.readFileSync(f, 'utf8')));
@@ -90,11 +96,11 @@ export class Ripple {
 
   static list(store: GraphStore): RippleData[] {
     const d = Ripple.dir(store);
-    if (!fs.existsSync(d)) return [];
-    return fs
-      .readdirSync(d)
+    const portable=savedRipples(store.dir), known=new Set(portable.map(v=>v.id));
+    return (fs.existsSync(d) ? fs.readdirSync(d) : [])
       .filter((f) => f.endsWith('.json'))
-      .map((f) => JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')) as RippleData)
+      .filter(f=>!known.has(f.slice(0,-5)))
+      .map((f) => JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')) as RippleData).concat(portable)
       .sort((a, b) => b.created.localeCompare(a.created));
   }
 
@@ -132,7 +138,8 @@ export class Ripple {
       remaining: [],
     });
     r.addRound(impact.impacts, change);
-    r.save();
+    const changedAt=originCommit ?? (files.length ? (await store.repo.git.raw(['log','-1','--format=%H','--',...files])).trim() : null);
+    r.save({action:'opened',commit:originCommit,initial:snapshotBefore(store.dir,changedAt),capture:true});
     return r;
   }
 
@@ -245,14 +252,19 @@ export class Ripple {
     const s = this.store.scene(scene);
     const proseLocked = s.card.lock === 'prose' || s.card.lock === 'both';
     it.prose = { status: s.prose ? (proseLocked ? 'locked' : 'pending') : 'none', before: s.prose?.body ?? '', after: null, summary: '' };
-    this.save();
+    this.save({action:'accepted card',scene});
   }
 
-  reject(scene: string) {
+  reject(scene: string, note='') {
     const it = this.item(scene);
     it.status = 'rejected';
     it.prose.status = 'none';
-    this.save();
+    this.save({action:'rejected card',scene,note});
+  }
+  defer(scene:string,note:string) {
+    if (!note.trim() || note.length>2000) throw new Error('Record a reason for deferring this change.');
+    const it=this.item(scene);it.status='deferred';it.prose.status='none';
+    this.save({action:'deferred',scene,note});
   }
 
   /** Re-open a decided item (undo). */
@@ -273,7 +285,7 @@ export class Ripple {
       progress('prose', `Revising prose of ${it.scene} "${it.title}"`);
       const nc = it.card!.after!;
       try {
-        const out = await this.agents.reviseProse({ intent: p.intent, change: this.data.description, old_card: it.card!.before,
+        const out = await this.agents.reviseProse({ procedures:useProcedures(this.store,'revision'),intent: p.intent, change: this.data.description, old_card: it.card!.before,
           new_card: nc, old_prose: it.prose.before, ...sceneCastDirection(p, it.scene, nc) });
         // The same house style and AI-habit cleanup as a fresh draft, before the author reviews it.
         const styled = await runStylePasses(this.store, this.agents, it.scene, out.prose, progress, { voice: false, ...(isLifeBook(p.book) ? { truth: truthGuard(p, nc.stories ?? []) } : {}) });
@@ -292,18 +304,18 @@ export class Ripple {
     if (edited !== undefined) it.prose.after = edited;
     if (!it.prose.after) throw new Error(`${scene}: no prose proposal`);
     it.prose.status = 'accepted';
-    this.save();
+    this.save({action:'accepted prose',scene});
   }
 
   rejectProse(scene: string) {
     const it = this.item(scene);
     it.prose.status = 'rejected';
-    this.save();
+    this.save({action:'rejected prose',scene});
   }
 
   // ------------------------------------------------------------- conflicts
 
-  async resolveConflict(scene: string, resolution: 'unlock' | 'keep' | 'revert') {
+  async resolveConflict(scene: string, resolution: 'unlock' | 'keep' | 'revert', note='') {
     const it = this.item(scene);
     if (!it.conflict) throw new Error(`${scene} is not a conflict`);
     it.conflict.resolution = resolution;
@@ -325,7 +337,7 @@ export class Ripple {
     } else {
       it.status = 'resolved';
     }
-    this.save();
+    this.save({action:'conflict '+resolution,scene,note});
   }
 
   /** Bring a listed (beyond hop limit) scene into this round. */
@@ -433,7 +445,7 @@ export class Ripple {
     } else {
       this.addRound(next, null);
     }
-    this.save();
+    this.save({action:'applied round '+round.n,commit:round.commit,capture:true});
     return round;
   }
 
@@ -451,7 +463,7 @@ export class Ripple {
     }
     if (!this.data.originCommit) await this.restoreOrigin();
     this.data.state = 'reverted';
-    this.save();
+    this.save({action:'undo',commit:await this.store.repo.head(),capture:true});
   }
 
   /** The originating edit was committed before the ripple started: put it back from the change. */
@@ -516,7 +528,7 @@ export class Ripple {
 
   abandon() {
     this.data.state = 'abandoned';
-    this.save();
+    this.save({action:'abandoned'});
   }
 
   summary() {

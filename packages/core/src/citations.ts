@@ -1,3 +1,4 @@
+import { editorialText } from './editorial.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -68,6 +69,9 @@ export function currentSource(store: GraphStore, kind: SourceText['kind'], key: 
   const p = store.project;
   function pack(title: string, passage: string, file = sourceFile(kind,key)): SourceText { return { kind,key,file,title,passage: normal(passage) }; }
   const scene = p.scenes.get(key);
+  if(kind==='report' && z.uuid().safeParse(key).success && fs.existsSync(path.join(store.dir,'canon','editorial','reports',key+'.json'))) {
+    const s=editorialText(store.dir,key);return pack(s.title,s.passage);
+  }
   if (kind === 'world') { const s = worldText(store.dir,key); return s ? pack(s.title,s.passage) : null; }
   if ((kind === 'scene' || kind === 'approved' || kind === 'card') && scene) {
     const file = sceneIdentity(store.dir,key)?.file ?? sourceFile('scene',key);

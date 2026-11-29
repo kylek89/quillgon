@@ -5,6 +5,7 @@ import { useApp } from '../lib/app';
 import type { Fingerprint, RuleSuggestion, StyleSheet } from '../lib/types';
 import { cx, plural } from '../lib/util';
 import { Badge, Button, Field, ListEditor, Segmented } from '../components/ui';
+import { Procedures } from './procedures';
 import { useDraft } from '../hooks/use-draft';
 import { useUnsavedChanges } from '../lib/unsaved';
 
@@ -64,6 +65,7 @@ export function StyleSettings() {
 
   return (
     <div className="stack lg">
+      <Procedures />
       <div className="card">
         <div className="card-head">
           <h3>Style dials</h3>

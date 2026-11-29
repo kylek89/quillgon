@@ -14,6 +14,7 @@ import { paths, sceneOrder } from '../project.js';
 import { canGenerate, cardHash, sceneSync } from '../sync.js';
 import { sceneCastDirection, writerContext } from '../context.js';
 import { writerRetrieval } from '../retrieval.js';
+import { useProcedures } from '../procedures.js';
 import { relevantFacts, unrevealedFacts, wordsPerScene } from '../scope.js';
 import { fromYaml, slugify, uniq } from '../util.js';
 import { runStylePasses, type Progress, type StylePassReport } from './style-passes.js';
@@ -388,7 +389,8 @@ export class Pipeline {
     if (!ok.ok) throw new Error(`cannot write ${sceneId}: ${ok.reason}`);
     progress('write', `Writing ${scene.card.title || sceneId}`);
     const scopedInput = await writerRetrieval(this.store,sceneId,writerContext(this.p, sceneId, this.store.index));
-    const out = await this.agents.write(scopedInput);
+    const instructions=useProcedures(this.store,'draft');
+    const out = await this.agents.write(instructions.length ? {...scopedInput,procedures:instructions} : scopedInput);
     let prose = out.prose;
     let style: StylePassReport | null = null;
     if (opts.style !== false) {
@@ -435,7 +437,7 @@ export class Pipeline {
     const ok = canGenerate(s);
     if (!ok.ok && sceneSync(s).state !== 'conflict') throw new Error(ok.reason);
     const oldCard = (await this.committedCard(sceneId)) ?? s.card;
-    const out = await this.agents.reviseProse({ intent: this.p.intent, change, old_card: oldCard, new_card: s.card,
+    const out = await this.agents.reviseProse({ procedures:useProcedures(this.store,'revision'),intent: this.p.intent, change, old_card: oldCard, new_card: s.card,
       old_prose: before, ...sceneCastDirection(this.p, sceneId, s.card) });
     const styled = await runStylePasses(this.store, this.agents, sceneId, out.prose, () => undefined, { voice: false, ...(isLifeBook(this.p.book) ? { truth: truthGuard(this.p, s.card.stories ?? []) } : {}) });
     return { before, after: styled.prose };

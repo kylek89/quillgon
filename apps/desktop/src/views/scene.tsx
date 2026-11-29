@@ -3,6 +3,7 @@ import { SceneVersions } from './scene-versions';
 import { SceneApproval } from './scene-approval';
 import { PassageNotes } from './passage-notes';
 import { readAloud } from '../components/read-aloud';
+import { SceneNarration } from './editorial';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -319,6 +320,7 @@ export function SceneEditor({ id }: { id: string }) {
     <div className={`editor ${focus ? 'focus' : ''} ${inspector ? 'inspector-open' : ''} ${p.life && detail.prose && notesOpen && !focus ? 'notes-open' : ''}`}>
       {/* ---------------- card */}
       <aside className="card-pane" id="scene-inspector" aria-label="Scene card" hidden={!inspector || focus}>
+        <fieldset disabled={cardDirty}><SceneNarration key={id+JSON.stringify(card.narration)} id={id} card={card} onSaved={()=>{void load();void refresh();}} /></fieldset>
         <div className="inspector-title"><span>Scene details</span><Button size="sm" variant="ghost" iconOnly icon={<X />} tip="Close scene details" onClick={() => { setInspector(false); savePref('sceneInspector', false); }} /></div>
         <div className="card-pane-inner">
           <SceneVersions initial={id} />

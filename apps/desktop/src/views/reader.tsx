@@ -6,12 +6,13 @@ import type { ReaderReport as Report } from '../lib/types';
 import { ago, plural } from '../lib/util';
 import { Badge, Button, Empty, Segmented, Working } from '../components/ui';
 import { PlanCritique } from './critique';
+import { Editorial } from './editorial';
 import type { TwistCheck } from '../lib/types';
 import { EngagementChart } from '../components/chart';
 import { remembered,remember,useNavigationValue } from '../lib/navigation-state';
 
 export function ReaderReport() {
-  const { project: p, job: run, go, jobs, toast } = useApp();
+  const { project: p, job: run, go, jobs, toast,route } = useApp();
   const [list, setList] = useState<{ id: string; ran_at: string; scope: string; mean: number }[]>([]);
   const [report, setReport] = useState<Report | null>(null);
   const [busy, setBusy] = useState(false);
@@ -49,6 +50,7 @@ export function ReaderReport() {
   return (
     <div className="page">
       <div className="page-inner wide">
+        <Editorial key={route.id ?? 'reports'} initial={route.id} />
         <div className="page-head">
           <div>
             <h1>Reader report</h1>

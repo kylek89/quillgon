@@ -1,3 +1,4 @@
+import { editorialCatalog,editorialText } from './editorial.js';
 import { z } from 'zod';
 import { pinCurrentSource,currentSource, type SourceText } from './citations.js';
 import { approvedEdition,readApprovedRevision } from './edition.js';
@@ -50,6 +51,9 @@ export async function findInBook(store: GraphStore, input: string, group: Group 
   for (const a of searchAttachments(store,query)) add('material',a.citation.key,a.title,'Source file',a.excerpt,undefined,undefined,a.citation);
   for (const name of store.listReports().filter(f => /^[\w.-]+\.(?:md|txt|json|yaml)$/.test(f))) {
     const source = currentSource(store,'report',name);if (source) add('report',name,name,'Editorial report',source.passage,undefined,source);
+  }
+  for(const r of editorialCatalog(store.dir)) {
+    const s=editorialText(store.dir,r.id);add('report',r.id,s.title,'Saved editorial report',s.passage,{view:'reader',id:r.id},{kind:'report',key:r.id});
   }
   const facts = [...p.factGlossary.facts.map(f => ({ kind: 'fact' as const,key: f.id })),...(p.claims ?? []).map(f => ({ kind: 'fact' as const,key: f.id })),
     ...p.timeline.events.map(e => ({ kind: 'event' as const,key: e.id }))];

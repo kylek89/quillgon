@@ -1,6 +1,7 @@
 import type { AgentSuite, ReaderLogEntry } from '../agents/contracts.js';
 import type { GraphStore } from '../store.js';
-import { sceneOrder, scenePlaces } from '../project.js';
+import { sceneOrder, scenePlaces,type Project } from '../project.js';
+import { randomUUID } from 'node:crypto';
 import { cosine, LocalEmbedder } from '../embed.js';
 import { timestamp } from '../util.js';
 import { synopsis } from '../engine/critics.js';
@@ -77,12 +78,11 @@ export function predictionMatch(prediction: string, statement: string, names: st
  * The simulated first reader: reads one scene at a time with only its own running log.
  * No cards, no threads, nothing ahead.
  */
-export async function runReader(
-  store: GraphStore,
+export async function assessReader(
+  p: Project,
   agents: AgentSuite,
   opts: { act?: string; mode?: 'prose' | 'outline'; progress?: (stage: string, detail?: string) => void; threshold?: number } = {},
 ): Promise<ReaderReport> {
-  const p = store.project;
   const mode = opts.mode ?? 'prose';
   const places = scenePlaces(p);
   const order = sceneOrder(p).filter((s) => (mode === 'outline' || p.scenes.get(s)?.prose) && (!opts.act || places.get(s)?.act === opts.act));
@@ -164,7 +164,7 @@ export async function runReader(
       return { scene: sid, what: revealsIn(sid).join('; '), guessed, fairness, verdict };
     });
 
-  const id = timestamp();
+  const id = timestamp() + '-' + randomUUID().slice(0,8);
   const report: ReaderReport = {
     id,
     ran_at: new Date().toISOString(),
@@ -179,6 +179,10 @@ export async function runReader(
     predictions,
     boredom,
   };
+  return report;
+}
+export async function runReader(store:GraphStore,agents:AgentSuite,opts:Parameters<typeof assessReader>[2]={}) {
+  const report=await assessReader(store.project,agents,opts),id=report.id,mode=report.mode;
   store.writeReport(`reader-${id}.json`, JSON.stringify(report, null, 2));
   store.writeReport(`reader-${id}.md`, readerMarkdown(report));
   if (mode === 'prose') store.updateBook({ health: { ...store.book.health, last_reader_run: report.ran_at, reader_mean_engagement: report.mean_engagement } });

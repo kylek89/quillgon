@@ -452,6 +452,7 @@ export const Mention = z.object({ character: Id, fact: Id });
 export type Mention = z.infer<typeof Mention>;
 
 export const SceneCard = z.object({
+  narration: z.object({pov_mode:Book.shape.pov_mode.removeDefault().optional(),tense:Book.shape.tense.removeDefault().optional()}).optional(),
   start_policy: StoryStartPolicy.optional(),
   story_time: StoryRange.optional(),
   encounter: EncounterPlan.optional(),

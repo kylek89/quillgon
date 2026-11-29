@@ -1,7 +1,8 @@
+import { narrationImpact } from './editorial.js';
 import fs from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { pinApprovedPassage } from './edition.js';
-import { currentFile, recoverFileTransactions, type FileChange } from './file-transaction.js';
+import { applyFileTransaction, currentFile, recoverFileTransactions, type FileChange } from './file-transaction.js';
 import { draftRevision, recordSceneVersion, sceneIdentity, type SceneIdentity } from './scene-versions.js';
 import { ProfileHistory } from './character-fields.js';
 import type { AuthorshipKind } from './authorship.js';
@@ -200,7 +201,11 @@ export class GraphStore {
       book.book_id = existing.book_id;
       if (existing.forked_from) book.forked_from = existing.forked_from;
     }
-    this.write(paths.book, toYaml(book));
+    const impact=narrationImpact(this,existing,book);
+    if (impact) {
+      applyFileTransaction(this.dir,[{file:paths.book,before:currentFile(this.dir,paths.book),after:toYaml(book)},impact]);
+      this.dirty.set(paths.book,++this.writeSeq);this.dirty.set(impact.file,++this.writeSeq);
+    } else this.write(paths.book, toYaml(book));
     this.project.book = book;
     this.after('book');
     return book;

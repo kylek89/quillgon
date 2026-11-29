@@ -1,3 +1,4 @@
+import { sceneNarration } from './project.js';
 import type { Project } from './project.js';
 import { sceneOrder, stateBefore } from './project.js';
 import type { ProjectIndex } from './index-db.js';
@@ -37,7 +38,7 @@ export function writerContext(p: Project, sceneId: string, index: ProjectIndex |
     const { receipt } = storyStart(p,sceneId);
     const previous = receipt.from && receipt.policy.usePassage ? readApprovedRevision(p.dir,receipt.from.revision) : null;
     return {
-      intent: p.intent, book: { title: p.book.title,pov_mode: p.book.pov_mode,tense: p.book.tense },card,
+      intent: p.intent, book: { title: p.book.title,...sceneNarration(p.book,card) },card,
       ...(card.encounter && p.book.kind === 'novel' && p.book.encounter_planner?.enabled ? { encounter_settings: p.book.encounter_planner } : {}),
       story_so_far: receipt.policy.facts, previous_prose: previous ? previous.passage.slice(-6200) : null,
       recent_cards: [], states: [], ...sceneCastDirection(p,sceneId,card), threads: [], facts: [], similar_scenes: [],
@@ -52,7 +53,7 @@ export function writerContext(p: Project, sceneId: string, index: ProjectIndex |
   const eligible = priorReading.filter(id => priorWorld.has(id));
   const allowed = new Set(eligible);
   const flashback = eligible.length < priorReading.length;
-  const samePov = (id: string) => p.book.pov_mode === 'third-omniscient' || p.scenes.get(id)?.card.pov === card.pov;
+  const samePov = (id: string) => sceneNarration(p.book,card).pov_mode === 'third-omniscient' || p.scenes.get(id)?.card.pov === card.pov;
   const previous = flashback ? storyOrder.filter(id => allowed.has(id) && samePov(id)).at(-1) : eligible.at(-1);
   const recent = eligible.slice(-3).map(id => p.scenes.get(id)!.card);
   const edition = approvedEdition(p.dir);
@@ -63,7 +64,7 @@ export function writerContext(p: Project, sceneId: string, index: ProjectIndex |
     snapshot: stateBefore(p, c, sceneId, storyOrder)?.snapshot ?? null,
   }));
   const timeline = p.timeline.events.some(e => e.placement) ? storyLedger(p, sceneId, card.pov).events
-    .filter(e => e.placement && e.disclosed && (e.occurred || e.overlaps) && (e.known || p.book.pov_mode === 'third-omniscient'))
+    .filter(e => e.placement && e.disclosed && (e.occurred || e.overlaps) && (e.known || sceneNarration(p.book,card).pov_mode === 'third-omniscient'))
     .slice(-6).map(e => ({ description: clip(e.description, 220), learns_here: e.placement?.learned_in[card.pov] === sceneId })) : [];
   const threads = card.threads_touched.map((t) => p.threads.get(t)).filter((t) => !!t);
   const factIds = new Set([...card.reveals, ...card.mentions.map((m) => m.fact), ...states.flatMap((s) => s.snapshot?.knows ?? [])]);
@@ -77,7 +78,7 @@ export function writerContext(p: Project, sceneId: string, index: ProjectIndex |
   return {
     ...(choices.length ? { planning_choices: choices } : {}),
     intent: p.intent,
-    book: { title: p.book.title, pov_mode: p.book.pov_mode, tense: p.book.tense },
+    book: { title: p.book.title, ...sceneNarration(p.book,card) },
     card,
     ...(card.encounter && p.book.kind === 'novel' && p.book.encounter_planner?.enabled
       ? { encounter_settings: p.book.encounter_planner } : {}),

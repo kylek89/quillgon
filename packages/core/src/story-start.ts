@@ -1,3 +1,4 @@
+import { sceneNarration } from './project.js';
 import { approvedEdition, readApprovedRevision } from './edition.js';
 import { enteringCharacterTraits } from './character-profiles.js';
 import { storyChronology } from './chronology.js';
@@ -14,7 +15,7 @@ export function storyStart(p: Project, id: string) {
   const readBefore = new Set(reading.slice(0,position));
   const edition = approvedEdition(p.dir);
   const earlier = story.slice(0,storyPosition).filter(s => readBefore.has(s) && !!edition.accepted[s]);
-  const eligible = earlier.filter(s => p.book.pov_mode === 'third-omniscient' ||
+  const eligible = earlier.filter(s => sceneNarration(p.book,card).pov_mode === 'third-omniscient' ||
     readApprovedRevision(p.dir,edition.accepted[s].revision).card.pov === card.pov);
   const selected = policy.mode === 'opening' ? null : policy.mode === 'named' ? policy.entering : eligible.at(-1);
   if (selected && !eligible.includes(selected)) throw new Error('Choose an earlier approved scene available to this viewpoint in both manuscript and story time.');

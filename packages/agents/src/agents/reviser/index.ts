@@ -34,6 +34,7 @@ export const reviseProse = defineAgent({
   maxTokens: 32000,
   render: (i) =>
     [
+      ...(i.procedures?.length ? [json('Reviewed author instructions',i.procedures.map(r=>r.instruction))] : []),
       '# Job: revise prose to a new card, minimum change',
       `## The upstream change\n${i.change}`,
       json('Old card', i.old_card),

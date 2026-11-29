@@ -1,3 +1,4 @@
+import { sceneNarration } from './project.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { storyChronology } from './chronology.js';
@@ -70,7 +71,7 @@ export type ClaimView = ReturnType<typeof claimView>;
 
 export function writerClaims(p: Project, scene: string, pov: string) {
   if (!p.claims?.length) return [];
-  const perspective = p.book.pov_mode === 'third-omniscient' ? 'reader' : 'character';
+  const perspective = (p.scenes.get(scene) ? sceneNarration(p.book,p.scenes.get(scene)!.card).pov_mode : p.book.pov_mode) === 'third-omniscient' ? 'reader' : 'character';
   if (perspective === 'character' && !p.characters.has(pov)) return [];
   const before = claimView(p, scene, 'entering', perspective, pov).rows;
   const through = claimView(p, scene, 'leaving', perspective, pov).rows;

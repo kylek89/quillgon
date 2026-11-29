@@ -9,12 +9,14 @@ import { CardDiff, ProseDiff, ProseSideBySide } from '../components/diff';
 import { BlastRadius } from '../components/blast-radius';
 import { useConfirm } from '../components/confirm';
 import { ignoreShortcut, openLayers } from '../lib/layers';
+import { RippleTrace } from './ripple-trace';
 
 const STATUS: Record<string, { label: string; kind?: 'success' | 'warning' | 'danger' | 'info' | 'accent' | 'outline' }> = {
   pending: { label: 'To review', kind: 'outline' },
   proposed: { label: 'Proposed', kind: 'accent' },
   accepted: { label: 'Accepted', kind: 'success' },
   rejected: { label: 'Rejected' },
+  deferred: { label: 'Deferred',kind:'warning' },
   no_change: { label: 'No change', kind: 'outline' },
   conflict: { label: 'Conflict', kind: 'danger' },
   resolved: { label: 'Kept locked', kind: 'info' },
@@ -36,6 +38,7 @@ export function RippleReview() {
   const [busy, setBusy] = useState<string | null>(null);
   const [past, setPast] = useState<{ id: string; created: string; description: string; state: string; rounds: number }[]>([]);
   const [proseMode, setProseMode] = useState<'inline' | 'side'>('inline');
+  const [decisionNote,setDecisionNote]=useState('');
   const [editing, setEditing] = useState<SceneCard | null>(null);
 
   const load = useCallback(async () => {
@@ -178,6 +181,7 @@ export function RippleReview() {
                         {r.state} · {plural(r.rounds, 'round')} · {ago(r.created)}
                       </div>
                     </span>
+                    <RippleTrace id={r.id} />
                     {r.state === 'done' && (
                       <Button size="sm" variant="ghost" icon={<RotateCcw />} onClick={() => void revertRipple(r.id)}>
                         Revert
@@ -204,6 +208,10 @@ export function RippleReview() {
         <div>
           <div className="section-title">The change</div>
           <p style={{ fontSize: 15, lineHeight: 1.5 }} className="serif">{data.description}</p>
+          <RippleTrace key={data.id} id={data.id} />
+          {item && data.state==='reviewing' && <details><summary>Defer this scene</summary>
+            <Field label="Reason for deferring"><input value={decisionNote} onChange={e=>setDecisionNote(e.target.value)} /></Field>
+            <Button disabled={!decisionNote.trim()} onClick={()=>act('Defer',async ()=>{const result=await post<RippleData>('/ripple/defer',{scene:item.scene,note:decisionNote});setDecisionNote('');return result;})}>Save deferred decision</Button></details>}
         </div>
         <div className="blast-wrap">
           <BlastRadius

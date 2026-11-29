@@ -3,6 +3,7 @@ import { Id } from '../schemas/index.js';
 import { Discovery,DiscoveryCounts } from '../discovery-fields.js';
 export const DirectorMode = z.enum(['discuss','revise','continue','compare','discover']);
 export const DirectorInput = z.object({
+  procedures:z.array(z.object({id:z.uuid(),instruction:z.string().max(400)})).max(8).optional(),
   mode: DirectorMode, message: z.string().min(1).max(5000), history: z.array(z.string().max(700)).max(6),
   sources: z.array(z.object({ slot: z.number().int().positive(),title: z.string(),text: z.string().max(8500) })).max(12),
   target: z.object({ scene: Id,pov: Id,povMode: z.string(),tense: z.string(),cast: z.array(Id),direction: z.string().max(3000),

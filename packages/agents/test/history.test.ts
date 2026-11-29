@@ -94,6 +94,6 @@ describe('opening an existing repository', () => {
     fs.writeFileSync(path.join(dir, '.gitignore'), 'notes/\n');
     execFileSync('git', ['init', '-q'], { cwd: dir });
     GraphStore.open(dir, { memoryIndex: true }).close();
-    expect(read(dir, '.gitignore')).toBe('notes/\n.engine/\nexport/\nruns/jobs/\n');
+    expect(read(dir, '.gitignore')).toBe('notes/\n.engine/\nexport/\nruns/jobs/\nhistory/ripples/\n');
   });
 });

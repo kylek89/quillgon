@@ -1,3 +1,5 @@
+import { sceneNarration } from './project.js';
+import { useProcedures } from './procedures.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -100,7 +102,7 @@ function preceding(store: GraphStore, scene: string, pov: string) {
   const reading = store.order(), story = storyChronology(store.project), edition = approvedEdition(store.dir);
   const before = new Set(reading.slice(0,Math.max(0,reading.indexOf(scene))));
   const eligible = story.slice(0,Math.max(0,story.indexOf(scene))).filter(id => before.has(id) && !!edition.accepted[id] &&
-    (store.book.pov_mode === 'third-omniscient' || store.scene(id).card.pov === pov));
+    (sceneNarration(store.book,store.scene(scene).card).pov_mode === 'third-omniscient' || store.scene(id).card.pov === pov));
   return eligible;
 }
 function evidence(slots: ReturnType<typeof windowFor>[], answer: DirectorOutput) {
@@ -118,9 +120,9 @@ function stableTarget(store: GraphStore, target: DirectorRequest['targets'][numb
   if (target.revision && target.revision !== source.revision) throw new Error('The selected draft changed. Select the passage again.');
   return source;
 }
-function checkNarration(store: GraphStore, cast: string[], original: string, replacement: string) {
+function checkNarration(store: GraphStore, scene: string, cast: string[], original: string, replacement: string) {
   const prose = (s: string) => s.split('\n').flatMap(p => segments(p).filter(v => !v.dialogue).map(v => v.text)).join(' ');
-  if (store.book.pov_mode === 'third-limited' && !/\b(?:I|my|mine|we|our)\b/i.test(prose(original)) && /\b(?:I|my|mine|we|our)\b/i.test(prose(replacement)))
+  if (sceneNarration(store.book,store.scene(scene).card).pov_mode === 'third-limited' && !/\b(?:I|my|mine|we|our)\b/i.test(prose(original)) && /\b(?:I|my|mine|we|our)\b/i.test(prose(replacement)))
     throw new Error('The proposed narration changes the requested viewpoint.');
   for (const character of store.project.characters.values()) {
     if (cast.includes(character.id)) continue;
@@ -179,7 +181,7 @@ export async function directBook(engine: Engine, raw: unknown, trace: Trace) {
         }
         const goal = t?.words == null ? null : Math.floor((part+1)*t.words/slices.length)-Math.floor(part*t.words/slices.length);
         const target = t && source && card ? {
-          scene: t.scene,pov: card.pov,povMode: store.book.pov_mode,tense: store.book.tense,cast: [...new Set([card.pov,...card.characters])],direction: t.direction,
+          scene: t.scene,pov: card.pov,povMode: sceneNarration(store.book,card).pov_mode,tense: sceneNarration(store.book,card).tense,cast: [...new Set([card.pov,...card.characters])],direction: t.direction,
           character_direction: freshContext ? (boundary?.policy.facts ?? '') : JSON.stringify({ starting_facts: boundary?.policy.facts,...sceneCastDirection(store.project,t.scene,card) }).slice(0,3000),
           before: source.passage.slice(Math.max(0,range.start-1000),range.start),after: request.mode === 'continue' ? '' : source.passage.slice(range.end,range.end+400),
           passage: editing ? original : (windows[0]?.text ?? '').slice(0,3000),words: goal,sceneLimit: t.sceneLimit } : null;
@@ -193,7 +195,7 @@ export async function directBook(engine: Engine, raw: unknown, trace: Trace) {
             c.kind === 'scene' && c.key === t.scene && c.revision === source.revision && (request.mode !== 'continue' || c.end <= start)));
         }).slice(-3)
           .flatMap(o => [o.request.message.slice(0,700),o.replies[0]?.answer.slice(0,700) ?? '']);
-        const input = DirectorInput.parse({ mode: request.mode,message: request.message,options: request.options,target,history,
+        const input = DirectorInput.parse({ procedures:useProcedures(store,'director'),mode: request.mode,message: request.message,options: request.options,target,history,
           ...(request.mode === 'discover' ? { quantities: requestedDiscoveries(request.message) } : {}),
           sources: windows.map((w,i) => ({ slot: i+1,title: w.title,text: w.text })) });
         const out = DirectorOutput.parse(await engine.agents.direct(input));
@@ -214,7 +216,7 @@ export async function directBook(engine: Engine, raw: unknown, trace: Trace) {
             throw new Error('The proposed passage uses a different viewpoint, tense or cast.');
           let replacement = out.replacement;
           if (goal !== null && wordCount(replacement) !== goal) throw new Error('The proposed passage missed its exact word count.');
-          checkNarration(store,target.cast,original,replacement);
+          checkNarration(store,t.scene,target.cast,original,replacement);
           if (request.mode === 'continue' && /[\p{L}\p{N}.!?]$/u.test(target.before) && /^[\p{L}\p{N}]/u.test(replacement)) replacement = ' ' + replacement;
           if (/\s$/.test(original) && !/\s$/.test(replacement)) replacement += original.match(/\s+$/)![0];
           if (replacement !== original) changes.push({ ...source,...range,original,replacement,reason: t.direction || request.message,

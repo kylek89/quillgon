@@ -1,10 +1,28 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { mechanicalContinuity, Ripple } from '@quillgon/core';
+import { mechanicalContinuity, Ripple,readRippleTrace,historyRippleChange } from '@quillgon/core';
 import { fixtureEngine, fixtureExtractor } from './helpers.js';
 
 describe('phase 5: ripples', () => {
+  it('preserves original graph edges, exact prose, a deferral and a later history restore',async()=>{
+    const {store,engine}=await fixtureEngine();
+    const before=structuredClone(store.scene('s01').card),body=store.scene('s01').prose!.body;
+    const after={...before,characters:[...new Set([...before.characters,'silas'])]};
+    store.saveCard(after);
+    const ripple=await engine.startRipple({kind:'card',scene:'s01',before,after}),id=ripple.data.id;
+    const opened=readRippleTrace(store.dir,id,0,'s01')!;expect(opened.passage).toBe(body);
+    const prior=readRippleTrace(store.dir,id,-1)!;expect(prior.snapshot?.scenes.length).toBe(12);
+    const scene=ripple.data.rounds[0].items[0].scene;ripple.defer(scene,'The narrator has good reason to leave this uncertain.');
+    expect(readRippleTrace(store.dir,id)!.events.at(-1)?.note).toContain('uncertain');
+    await ripple.revert();const undo=await store.repo.head();
+    const restored=await store.revertCommits([undo!],'Restore original change');store.reload();historyRippleChange(store.project,undo!,restored);
+    expect(readRippleTrace(store.dir,id)!.events.at(-1)?.action).toBe('restore');
+    store.saveProse('s01','A fact introduced in a later draft.','author');
+    expect(readRippleTrace(store.dir,id,0,'s01')!.passage).toBe(body);
+    expect(readRippleTrace(store.dir,id,0)!.snapshot?.refs).toEqual(opened.snapshot?.refs);
+    store.close();
+  });
   it('a pinned act-1 plot point changes: expected scenes, a conflict for the locked confession, zero continuity issues after', async () => {
     const { store, agents, engine } = await fixtureEngine();
     const before = structuredClone(store.project.plotPoints.get('pp-drowning')!);

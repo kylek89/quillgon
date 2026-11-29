@@ -1,7 +1,19 @@
 import { Engine, readerMarkdown, type ReaderReport, type StructureAlternative } from '@quillgon/core';
 import { type RegisterRoute, HttpError } from './routes.js';
+import { editorialCatalog,runEditorial,inspectEditorial,findingAction,SceneCard } from '@quillgon/core';
+import { procedures,editProcedure } from '@quillgon/core';
 
 export function registerEditorialRoutes(r: RegisterRoute) {
+  r('GET','/api/procedures',({engine})=>procedures(engine.store));
+  r('PUT','/api/procedures',({engine,body})=>editProcedure(engine.store,body));
+  r('GET','/api/editorial',({engine})=>editorialCatalog(engine.store.dir));
+  r('POST','/api/editorial',({engine,body,server})=>server.job('editorial report',progress=>runEditorial(engine,body,progress)));
+  r('GET','/api/editorial/:id',({engine,params})=>inspectEditorial(engine.store,params.id));
+  r('POST','/api/editorial/:id/findings/:fid',({engine,params,body})=>findingAction(engine.store,params.id,params.fid,body));
+  r('PUT','/api/editorial/scene/:id/narration',async({engine,params,body})=>{
+    const s=engine.store.scene(params.id),narration=SceneCard.shape.narration.parse(body);
+    engine.store.saveCard({...s.card,narration});await engine.store.commit('Set scene narration · '+s.card.title);return {narration};
+  });
   // --- plan-level critics
   r('POST', '/api/critique', ({ engine, server }) => server.job('critique', () => engine.critique()));
   r('GET', '/api/reports/critique', ({ engine }) => JSON.parse(engine.store.readReport('critique-latest.json') ?? 'null'));

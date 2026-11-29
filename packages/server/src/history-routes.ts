@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { AgentName, assertRef, approvedEdition } from '@quillgon/core';
+import { AgentName, assertRef, approvedEdition,historyRippleChange } from '@quillgon/core';
 import { builtinPrompt, loadPrompt } from '@quillgon/agents';
 import { exportManuscript } from './export.js';
 import { writeApprovedExport, PublicationFormat } from './publication.js';
@@ -15,8 +15,9 @@ export function registerHistoryRoutes(r: RegisterRoute) {
   r('POST', '/api/history/revert', ({ engine, body, server }) => server.job('revert', async () => {
     const hash = assertRef(body.hash, 'commit');
     const subject = (await engine.store.repo.git.raw(['log', '-1', '--format=%s', hash])).trim();
-    await engine.store.revertCommits([hash], `Revert "${subject}"`);
+    const undo=await engine.store.revertCommits([hash], `Revert "${subject}"`);
     engine.store.reload();
+    historyRippleChange(engine.store.project,hash,undo);
     return { ok: true };
   }));
   r('GET', '/api/branches', async ({ engine }) => engine.store.repo.branches());

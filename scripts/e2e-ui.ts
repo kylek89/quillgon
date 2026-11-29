@@ -90,6 +90,31 @@ try {
   step(`round applied and committed: "${hist[0].message.split('\n')[0]}"`);
 
   // ---------------------------------------------------------------- B
+  await page.goto(base+'/#/ripple');
+  await page.getByText('Trace historical ripple',{exact:true}).first().click();
+  await page.getByLabel('Recorded ripple event').selectOption('0');
+  await page.getByLabel('Scene in the recorded graph').selectOption('s01');
+  await page.locator('details[open] blockquote').first().waitFor();
+  await page.goto(base+'/#/reader');
+  await page.getByText('Editorial reports and findings',{exact:true}).click();
+  await page.getByLabel('Editorial analysis').selectOption('narration');
+  await page.getByLabel('Report scope',{exact:true}).selectOption('scene');
+  await page.getByLabel('Passages to assess').selectOption('s01');
+  await page.getByRole('button',{name:'Run scoped report'}).click();
+  await page.getByRole('button',{name:/Narration review ·/}).click();
+  await page.getByRole('button',{name:'Read assessed words'}).click();
+  await page.getByRole('region',{name:'Saved source'}).locator('mark').waitFor();
+  await page.getByLabel('Finding decision').selectOption('intentional');
+  await page.getByLabel('Finding note').fill('The opening deliberately keeps this distance.');
+  await page.getByRole('button',{name:'Save finding decision'}).click();
+  await page.getByText('intentional · The opening deliberately keeps this distance.',{exact:true}).waitFor();
+  step('historical ripple and editorial findings: reopened the recorded scene and saved an intentional finding with its evidence');
+  await page.goto(base+'/#/settings/style');await page.getByText('Author instructions and learned preferences',{exact:true}).click();
+  await page.getByLabel('Instruction topic').fill('Letters home');await page.getByLabel('Author instruction',{exact:true}).fill('Use the family nickname only in letters home.');
+  await page.getByLabel('Use this instruction for').selectOption('draft');await page.getByLabel('Instruction decision reason').fill('The family uses a private name.');
+  await page.getByRole('button',{name:'Propose instruction',exact:true}).click();await page.getByRole('button',{name:'Accept instruction'}).click();
+  await page.getByRole('button',{name:'Retract instruction'}).click();await page.getByRole('button',{name:'Restore instruction'}).click();await page.getByRole('button',{name:'Retract instruction'}).waitFor();
+  step('author instructions: accepted, retracted and restored a book-specific drafting instruction');
   console.log('B. A new book through every gate in the UI');
   await page.evaluate(() => fetch('/api/init', { method: 'POST', headers: { 'content-type': 'application/json', 'x-quillgon-token': document.querySelector<HTMLMetaElement>('meta[name="quillgon-token"]')!.content }, body: JSON.stringify({ dir: '~/Novels/Glasshouse', title: 'The Glasshouse', target_words: 12000, offline: true }) }));
   await page.goto(`${base}/#/build`);

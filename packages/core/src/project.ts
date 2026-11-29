@@ -512,6 +512,9 @@ export function validateReferences(p: Project): Issue[] {
 }
 
 /** Scene ids in story order (structure.yaml order). */
+export function sceneNarration(book:Book,card:SceneCard) {
+  return {pov_mode:card.narration?.pov_mode ?? book.pov_mode,tense:card.narration?.tense ?? book.tense};
+}
 export function sceneOrder(p: Project): string[] {
   const out: string[] = [];
   for (const a of p.structure.acts) for (const c of a.chapters) out.push(...c.scenes);

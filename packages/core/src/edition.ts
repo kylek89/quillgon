@@ -1,3 +1,4 @@
+import { sceneNarration } from './project.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -63,7 +64,7 @@ export function approvalCandidate(p: Project, id: string) {
     version: 1, scene: id, card: { ...entry.card, status: 'approved' }, passage: entry.prose.body.replace(/\r\n/g, '\n'),
     act: chapter.act, actTitle: chapter.actTitle, chapter: chapter.id, chapterTitle: chapter.title,
     chapterNumber: chapters.indexOf(chapter) + 1, sceneNumber: chapter.scenes.indexOf(id) + 1,
-    povMode: p.book.pov_mode, tense: p.book.tense,
+    povMode: sceneNarration(p.book,entry.card).pov_mode, tense: sceneNarration(p.book,entry.card).tense,
     start: storyStart(p,id).receipt,
     authorship: sceneAuthorship(p.dir,id,entry.prose.body.replace(/\r\n/g,'\n')),
     boundaries: entry.card.encounter ? settings?.boundaries ?? '' : '',
@@ -96,6 +97,7 @@ export function pinApprovedPassage(p: Project, id: string, write: (file: string,
   }
   for (const chapter of edition.chapters) chapter.scenes = chapter.scenes.filter(scene => scene !== id);
   const target = edition.chapters.find(c => c.id === record.chapter)!;
+  target.title=record.chapterTitle;target.act=record.act;target.actTitle=record.actTitle;
   insertInReadingOrder(target.scenes, chapters.find(c => c.id === target.id)!.scenes, scene => scene, id);
   const file = revisionPath(revision);
   if (fs.existsSync(path.join(p.dir, file))) readApprovedRevision(p.dir, revision);
