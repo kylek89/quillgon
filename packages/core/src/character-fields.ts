@@ -68,3 +68,34 @@ export function starterVoice(id: string): TraitValues {
     stress_voice: pick(['Drop qualifiers and ask directly.', 'Become more formal.', 'Use shorter clauses and leave longer silences.', 'Repeat the crucial word once.', 'Ask for one concrete detail.', 'Abandon the joke and speak plainly.']),
   };
 }
+
+const voiceSignature = (v: TraitValues) => [v.rhythm,v.diction,v.tactic,v.stress_voice,v.subtext].join('\n');
+export function castStarterVoices(ids: string[], reserved: TraitValues[] = []) {
+  const used = new Set(reserved.map(voiceSignature)), voices = new Map<string,TraitValues>();
+  for (const id of [...new Set(ids)].sort()) {
+    let style = starterVoice(id), attempt = 0;
+    while (used.has(voiceSignature(style))) {
+      style = starterVoice(id + '/' + ++attempt);
+      style.subtext = ['Hide doubt behind a specific question.','Name the cost before admitting a preference.',
+        'Let agreement arrive indirectly.','Change the subject when a promise becomes personal.'][attempt % 4];
+      // After exhausting the shared directions, give this speaker a personal example to vary.
+      if (attempt > 100) { style.subtext += ' Shape evasions around ' + id.replaceAll('-',' ') + '’s own preoccupations.'; break; }
+    }
+    used.add(voiceSignature(style)); voices.set(id,style);
+  }
+  return voices;
+}
+
+export function voiceAuditions(id: string,scene: string) {
+  const first = starterVoice(id + '/' + scene + '/measured'), second = starterVoice(id + '/' + scene + '/unguarded');
+  let choice = 0;
+  for (const ch of id + scene) choice = (choice * 31 + ch.charCodeAt(0)) >>> 0;
+  const subject = ['the lamp','the key','the envelope','the spare cup','the last ticket','the old ledger'][choice % 6];
+  const opener = ['You kept ','I see you found ','Someone moved ','I nearly forgot about '][Math.floor(choice/6) % 4];
+  return [
+    { label: 'Measured', traits: { ...first,rhythm: 'Let a whole beat pass before the last short clause.',
+      subtext: 'Offer a practical detail when asked about a feeling.',sample_lines: opener + subject + '. Good. We can start there.' } },
+    { label: 'Unguarded', traits: { ...second,rhythm: 'Rush the opening thought and correct it aloud.',
+      subtext: 'Ask a question while admitting what is at stake.',sample_lines: 'I came for ' + subject + '—well, I wanted to see if you remembered.' } },
+  ];
+}

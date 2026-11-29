@@ -1,11 +1,14 @@
 import { chatPins, directBook, directorDraft, directorTurns, planningChoices, recordPlanningChoice, saveDirectorDraft, validateDirectorRequest } from '@quillgon/core';
 import { z } from 'zod';
 import type { RegisterRoute } from './routes.js';
+import { decideDiscovery,discoveryDecision } from '@quillgon/core';
 
 export function registerDirectorRoutes(route: RegisterRoute) {
   route('GET','/api/director',({ engine }) => {
     const s = engine.store, p = s.project;
-    return { ...directorDraft(s),turns: directorTurns(s.dir),pins: chatPins(s,'book-director'),choices: planningChoices(s.dir),
+    const turns = directorTurns(s.dir);
+    return { ...directorDraft(s),turns,pins: chatPins(s,'book-director'),choices: planningChoices(s.dir),
+      decisions: Object.fromEntries(turns.flatMap(t => (t.discoveries ?? []).map((_,i) => [t.request.id + '/' + i,discoveryDecision(s,t.request.id,i)]))),
       topics: [{ kind: 'planning',key: 'intent',title: 'Book intent' },{ kind: 'planning',key: 'board',title: 'Idea board' },{ kind: 'planning',key: 'outline',title: 'Manuscript outline' },
         ...[...p.characters.values()].map(c => ({ kind: 'character',key: c.id,title: c.bio.name })),
         ...[...p.scenes.values()].map(s => ({ kind: 'card',key: s.id,title: s.card.title })),
@@ -33,5 +36,11 @@ export function registerDirectorRoutes(route: RegisterRoute) {
     const reply = z.coerce.number().int().nonnegative().parse(params.reply), comparison = turn?.replies[reply];
     if (!comparison?.options.length) throw new Error('Open a saved comparison before choosing an option.');
     return recordPlanningChoice(engine.store,params.id,reply,comparison.options,body);
+  });
+  route('POST','/api/director/turns/:id/discoveries/:index',({ engine,params,body }) => {
+    const turn = directorTurns(engine.store.dir).find(t => t.request.id === params.id);
+    const index = z.coerce.number().int().nonnegative().parse(params.index), entry = turn?.discoveries?.[index];
+    if (!entry || !turn) throw new Error('Open a saved discovery to review it.');
+    return decideDiscovery(engine.store,turn.request.id,index,entry,body);
   });
 }

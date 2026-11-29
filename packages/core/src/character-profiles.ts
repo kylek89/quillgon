@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { characterFields, CharacterChange, starterVoice, TraitValues, type Trait } from './character-fields.js';
+import { castStarterVoices, characterFields, CharacterChange, TraitValues, type Trait } from './character-fields.js';
 import { paths, type CharacterEntry, type Project } from './project.js';
 import { storyChronology } from './chronology.js';
 import { approvedEdition, readApprovedRevision } from './edition.js';
@@ -12,14 +12,23 @@ const lineFields = ['speech_patterns', 'sample_lines', 'avoid'] as const;
 const list = (text: string) => text.split('\n').map(line => line.trim()).filter(Boolean);
 const voiceKeys = new Set<Trait>(characterFields.filter(f => f.group === 'Voice').map(f => f.key));
 
-function baseline(character: CharacterEntry, fiction: boolean): TraitValues {
+function assignedVoice(p: Project,id: string) {
+  const blank: string[] = [], reserved: TraitValues[] = [];
+  for (const c of p.characters.values()) {
+    const v = c.voice;
+    if (v.style) reserved.push(v.style);
+    else if (!v.notes && !v.speech_patterns.length && !v.sample_lines.length) blank.push(c.id);
+  }
+  return castStarterVoices(blank,reserved).get(id) ?? {};
+}
+function baseline(character: CharacterEntry, p: Project): TraitValues {
   const { bio, voice } = character;
   const traits: TraitValues = { ...bio.profile };
   for (const key of arcFields) if (bio[key]) traits[key] = bio[key];
   for (const key of lineFields) if (voice[key].length) traits[key] = voice[key].join('\n');
   if (voice.notes) traits.voice_notes = voice.notes;
   const hasVoice = voice.speech_patterns.length || voice.sample_lines.length || voice.notes || Object.keys(voice.style ?? {}).length;
-  return { ...(!hasVoice && fiction ? starterVoice(character.id) : {}), ...traits, ...voice.style };
+  return { ...(!hasVoice && p.book.kind === 'novel' ? assignedVoice(p,character.id) : {}), ...traits, ...voice.style };
 }
 
 export function profileSceneOrder(p: Project) {
@@ -43,7 +52,7 @@ function effective(character: CharacterEntry, initial: TraitValues, order: strin
 
 export function enteringCharacterTraits(p: Project, id: string, scene: string, order: string[]) {
   const character = p.characters.get(id)!;
-  return effective(character,baseline(character,p.book.kind === 'novel'),order,scene);
+  return effective(character,baseline(character,p),order,scene);
 }
 
 export function characterProfile(p: Project, id: string, scene?: string) {
@@ -51,7 +60,7 @@ export function characterProfile(p: Project, id: string, scene?: string) {
   if (!character) throw new Error('Unknown character ' + id);
   const order = profileSceneOrder(p);
   if (scene && !order.includes(scene)) throw new Error('Choose a scene in manuscript order.');
-  const initial = baseline(character, p.book.kind === 'novel');
+  const initial = baseline(character, p);
   const entering = scene ? effective(character, initial, order, scene) : initial;
   const current = scene ? character.development?.[scene] : undefined;
   const leaving = { ...entering, ...current?.traits };
@@ -97,7 +106,7 @@ export async function saveCharacterProfile(store: GraphStore, id: string, scene:
     const voice = structuredClone(character.voice);
     if (Object.keys(traits).some(key => voiceKeys.has(key as Trait)) && !voice.style &&
         !voice.notes && !voice.speech_patterns.length && !voice.sample_lines.length && store.book.kind === 'novel') {
-      voice.style = starterVoice(id);
+      voice.style = assignedVoice(store.project,id);
     }
     for (const key of arcFields) if (traits[key] !== undefined) bio[key] = traits[key]!;
     for (const key of lineFields) if (traits[key] !== undefined) voice[key] = list(traits[key]!);
@@ -118,7 +127,7 @@ export function sceneCharacterVoices(p: Project, scene: string, cast: string[], 
   return [...new Set(cast)].flatMap(id => {
     const c = p.characters.get(id);
     if (!c) return [];
-    const values = effective(c, baseline(c, p.book.kind === 'novel'), order, scene);
+    const values = effective(c, baseline(c, p), order, scene);
     const style: TraitValues = {};
     for (const { key } of characterFields) if (voiceKeys.has(key) && !lineFields.some(k => k === key) && key !== 'voice_notes' && values[key]) style[key] = values[key];
     const voice: CharacterVoice = {
@@ -142,7 +151,7 @@ export function sceneCharacterDescriptions(p: Project, scene: string, cast: stri
   for (const id of selected) {
     const c = p.characters.get(id);
     if (!c) continue;
-    const traits = effective(c, baseline(c, p.book.kind === 'novel'), order, scene);
+    const traits = effective(c, baseline(c, p), order, scene);
     const visible = characterFields.filter(f => f.group !== 'Voice' && traits[f.key] &&
       (f.group !== 'Psychology' || id === pov || p.book.pov_mode === 'third-omniscient'));
     const allowance = Math.max(24, Math.floor(perCharacter / Math.max(1, visible.length)));

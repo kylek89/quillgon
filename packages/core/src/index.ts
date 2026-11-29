@@ -57,6 +57,8 @@ export * from './edit-review.js';
 export * from './citations.js';
 export * from './attachments.js';
 export * from './director.js';
+export * from './discovery-fields.js';
+export * from './discoveries.js';
 export * from './planning-choices.js';
 export * from './guide.js';
 export * from './tells.js';

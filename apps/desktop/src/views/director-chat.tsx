@@ -9,7 +9,8 @@ type Turn = ReturnType<typeof directorTurns>[number];
 type Choice = ReturnType<typeof planningChoices>[number];
 type Target = DirectorDraft['targets'][number];
 type Topic = { kind: SourceText['kind'];key: string;title: string };
-type Room = ReturnType<typeof directorDraft> & { turns: Turn[];choices: Choice[];pins: ReturnType<typeof chatPins>;topics: Topic[] };
+type Room = ReturnType<typeof directorDraft> & { turns: Turn[];choices: Choice[];pins: ReturnType<typeof chatPins>;topics: Topic[];
+  decisions: Record<string,{ state: string;reason: string } | null> };
 const makeTarget = (scene: string): Target => ({ scene,direction: '',words: null,sceneLimit: null });
 function TargetEditor({ value,update,remove }: { value: Target;update: (t: Target) => void;remove: () => void }) {
   const [source,setSource] = useState<ReturnType<typeof editSource> | null>(null),[error,setError] = useState('');
@@ -107,10 +108,21 @@ export function DirectorChat({ at }: { at?: string }) {
         {r.citations.map((c,j) => <SavedSource key={j} citation={c} label={'Read source ' + (j+1)} />)}
         {r.options.length > 0 && <Comparison turn={turn} index={i} existing={room.choices.find(c => c.current.turn === turn.request.id && c.current.reply === i)} refresh={reload} />}</div>)}
       {turn.issues.map((issue,i) => <p key={i}>{issue}</p>)}
+      {turn.discoveries?.map((d,i) => {
+        const decision = room.decisions[turn.request.id + '/' + i];
+        const decide = async (state: 'accepted'|'rejected') => { setBusy(true); setError('');
+          try { await post('/director/turns/' + turn.request.id + '/discoveries/' + i,{ state }); await reload(); }
+          catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+        };
+        return <section className="stack" aria-label={d.title} key={i}><h4>{d.title}</h4><p>{d.kind} · {d.description}</p>
+          <SavedSource citation={d.citation} label="Read supporting words" />
+          {decision ? <p role="status">{decision.state === 'accepted' ? 'Added to the book' : 'Declined'}</p> : <div className="btn-row">
+            <Button disabled={busy} onClick={() => decide('accepted')}>Add to book</Button><Button disabled={busy} onClick={() => decide('rejected')}>Decline</Button></div>}</section>;
+      })}
       {turn.proposal && <Button onClick={() => { update({ ...draft,viewTurn: turn.request.id }); go('edits',turn.proposal!); }}>Review proposed changes</Button>}
     </article>)}</section><section className="card stack" aria-label="Director composer">
       <Field label="Direction"><select className="select" value={draft.mode} onChange={e => update({ ...draft,mode: e.target.value as DirectorDraft['mode'] })}>
-        <option value="discuss">Discuss</option><option value="compare">Compare planning options</option><option value="revise">Revise selected passages</option><option value="continue">Continue at the cursor</option></select></Field>
+        <option value="discuss">Discuss</option><option value="compare">Compare planning options</option><option value="discover">Propose dossiers, rules and story discoveries</option><option value="revise">Revise selected passages</option><option value="continue">Continue at the cursor</option></select></Field>
       {draft.mode === 'compare' && <Field label="Number of options"><input className="input" type="number" min={1} max={8} value={draft.options} onChange={e => update({ ...draft,options: Number(e.target.value) })} /></Field>}
       <Field label="Book topic"><select className="select" value={draft.topic ? draft.topic.kind + '/' + draft.topic.key : ''} onChange={e => {
         const topic = room.topics.find(t => t.kind + '/' + t.key === e.target.value); update({ ...draft,topic: topic ? { kind: topic.kind,key: topic.key } : null });

@@ -5,6 +5,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { writer } from '../src/agents/writer/index.js';
 import { fixtureEngine } from './helpers.js';
+import { castStarterVoices, starterVoice } from '@quillgon/core';
+
+it('resolves collisions among starter voices consistently across two orderings of a large cast', () => {
+  const ids = Array.from({ length: 180 },(_,i) => 'cast-' + i);
+  expect(new Set(ids.map(id => JSON.stringify(starterVoice(id)))).size).toBeLessThan(ids.length);
+  const assigned = castStarterVoices(ids);
+  expect(new Set([...assigned.values()].map(v => JSON.stringify(v))).size).toBe(ids.length);
+  expect(castStarterVoices([...ids].reverse())).toEqual(assigned);
+});
 
 it('keeps physical, psychological, and dialogue changes attached to the right moment in story time', async () => {
   const { store, engine } = await fixtureEngine();

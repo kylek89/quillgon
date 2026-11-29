@@ -15,6 +15,7 @@ import type { Engine } from './engine/engine.js';
 import type { GraphStore } from './store.js';
 import { hashValue, wordCount } from './util.js';
 import { segments } from './text.js';
+import { Discovery, requestedDiscoveries } from './discovery-fields.js';
 
 const natural = z.number().int().nonnegative();
 const target = z.object({ scene: z.string().min(1).max(250),direction: z.string().max(3000).default(''),start: natural.optional(),end: natural.optional(),
@@ -41,7 +42,7 @@ export function saveDirectorDraft(store: GraphStore, raw: unknown) {
 }
 const turnSchema = z.object({ request: DirectorRequest,at: z.iso.datetime(),run: z.string(),replies: z.array(z.object({
   scene: z.string().nullable(),answer: z.string(),citations: z.array(PassageCitation),options: DirectorOutput.shape.options,call: natural,model: z.string()
-})),proposal: z.uuid().nullable(),issues: z.array(z.string()) });
+})),discoveries: z.array(Discovery.extend({ citation: PassageCitation })).optional(),proposal: z.uuid().nullable(),issues: z.array(z.string()) });
 type Turn = z.infer<typeof turnSchema>;
 const messageFile = (dir: string,id: string) => path.join(dir,'sources','director','turns',z.uuid().parse(id) + '.json');
 export function directorTurns(dir: string): Turn[] {
@@ -62,6 +63,10 @@ export function validateDirectorRequest(store: GraphStore, raw: unknown) {
   const r = DirectorRequest.parse(raw);
   r.targets = r.targets.map(t => ({ ...t,scene: resolveDirectorScene(store,t.scene) }));
   if (new Set(r.targets.map(t => t.scene)).size !== r.targets.length) throw new Error('Give each scene one direction in this request.');
+  if (r.mode === 'discover') {
+    if (r.targets.length > 1) throw new Error('Choose one source scene per discovery review.');
+    requestedDiscoveries(r.message);
+  }
   if ((r.mode === 'revise' || r.mode === 'continue') && !r.targets.length) throw new Error('Select the scenes to edit.');
   return r;
 }
@@ -175,11 +180,20 @@ export async function directBook(engine: Engine, raw: unknown, trace: Trace) {
         }).slice(-3)
           .flatMap(o => [o.request.message.slice(0,700),o.replies[0]?.answer.slice(0,700) ?? '']);
         const input = DirectorInput.parse({ mode: request.mode,message: request.message,options: request.options,target,history,
+          ...(request.mode === 'discover' ? { quantities: requestedDiscoveries(request.message) } : {}),
           sources: windows.map((w,i) => ({ slot: i+1,title: w.title,text: w.text })) });
         const out = DirectorOutput.parse(await engine.agents.direct(input));
         if (request.mode === 'compare' && out.options.length !== request.options) throw new Error('The comparison did not contain the requested number of options.');
         const cited = evidence(windows,out), detail = trace.current();
         if (windows.length && !cited.length) throw new Error('The answer did not cite a supplied source.');
+        if (request.mode === 'discover') {
+          const items = out.discoveries ?? [], expected = input.quantities ?? {};
+          for (const [kind,n] of Object.entries(expected)) if (items.filter(v => v.kind === kind).length !== n)
+            throw new Error('The proposed number of ' + kind + ' entries differs from the request.');
+          if (Object.keys(expected).length && items.some(v => !(v.kind in expected))) throw new Error('The Director proposed an unrequested entry type.');
+          if (new Set(items.map(v => v.kind + '/' + v.title.toLowerCase())).size !== items.length) throw new Error('Two proposed entries have the same identity.');
+          turn.discoveries = items.map(v => ({ ...v,citation: evidence(windows,{ ...out,evidence: [v] })[0] }));
+        } else if (out.discoveries?.length) throw new Error('A discussion returned unsolicited entries.');
         if (editing && target && source && t) {
           if (out.replacement === null) throw new Error('No replacement was proposed.');
           if (out.narration?.pov !== target.pov || out.narration.tense !== target.tense || out.narration.cast.some(c => !target.cast.includes(c)))

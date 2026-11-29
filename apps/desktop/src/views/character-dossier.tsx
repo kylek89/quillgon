@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { characterFields, type Trait, type TraitValues } from '@quillgon/core/character-fields';
+import { characterFields, voiceAuditions, type Trait, type TraitValues } from '@quillgon/core/character-fields';
 import type { ApprovedRevision, CharacterProfileView } from '@quillgon/core';
 import { Button, Field } from '../components/ui';
 import { get, put } from '../lib/api';
@@ -84,6 +84,14 @@ export function CharacterDossier({ character, scenes }: { character: string; sce
         </li>)}</ul></details>}
     </>}
     {view && editing && <fieldset className="stack" disabled={busy}><legend>{scene ? 'Changes by the end of this scene' : 'Starting profile'}</legend>
+      {group === 'Voice' && <details><summary>Compare two dialogue styles</summary>
+        {voiceAuditions(character,scene).map(v => <section className="card stack" aria-label={v.label} key={v.label}>
+          <h4>{v.label}</h4><blockquote>{v.traits.sample_lines}</blockquote>
+          {Object.entries(v.traits).map(([key,value]) => { const label = characterFields.find(f => f.key === key)?.label ?? key;
+            return <div key={key}><strong>{label}</strong><p>{value}</p><Button disabled={draft[key as Trait] === value}
+              onClick={() => changeTrait(key as Trait,value)}>Use {label.toLowerCase()}</Button></div>;
+          })}
+        </section>)}</details>}
       {fields.map(f => {
         const override = Object.prototype.hasOwnProperty.call(draft, f.key);
         return <div key={f.key} className="stack">

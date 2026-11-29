@@ -251,6 +251,10 @@ try {
   await dossier.getByRole('button', { name: 'Psychology', exact: true }).click();
   await dossier.getByLabel('Coping responses', { exact: true }).fill('Counts breaths.');
   await dossier.getByRole('button', { name: 'Voice', exact: true }).click();
+  await dossier.getByText('Compare two dialogue styles',{ exact: true }).click();
+  const measured = dossier.getByRole('region',{ name: 'Measured' });
+  await measured.getByRole('button',{ name: 'Use example dialogue' }).click();
+  if (!(await dossier.getByLabel('Example dialogue',{ exact: true }).inputValue()).includes('We can start there.')) throw new Error('The chosen dialogue example was not copied into the editable profile.');
   await dossier.getByLabel('Rhythm and sentence length').fill('Two short clauses.');
   await dossier.getByRole('button', { name: 'Save profile' }).click();
   await dossier.getByText('Starting profile saved.').waitFor();
@@ -390,6 +394,17 @@ try {
   await page.getByLabel('Message to the Director').waitFor();
   if (await page.getByLabel('Message to the Director').inputValue() !== 'An unfinished question about her voice.') throw new Error('The reopened conversation lost its composer.');
   step('Director Chat: cited the source, blended two choices and preserved the unsent composer through navigation and reload');
+  await page.getByLabel('Direction',{ exact: true }).selectOption('discover');
+  await page.getByLabel('Message to the Director').fill('Propose two new dossiers and one rule.');
+  await page.getByRole('button',{ name: 'Send direction' }).click();
+  const discoveries = exchange.locator('article').filter({ has: page.getByRole('heading',{ name: 'Propose two new dossiers and one rule.' }) });
+  await discoveries.getByRole('button',{ name: 'Add to book' }).first().waitFor();
+  if (await discoveries.getByRole('button',{ name: 'Add to book' }).count() !== 3) throw new Error('The discovery quantities differ from the review.');
+  await discoveries.getByRole('button',{ name: 'Decline' }).first().click();
+  await discoveries.getByText('Declined',{ exact: true }).waitFor();
+  await discoveries.getByRole('region',{ name: 'Voice guidance 1' }).getByRole('button',{ name: 'Add to book' }).click();
+  await discoveries.getByText('Added to the book',{ exact: true }).waitFor();
+  step('discovery review: declined a dossier and adopted a rule independently');
   const modelServer = http.createServer((req, res) => {
     res.writeHead(req.url === '/v1/models' && req.headers.authorization === 'Bearer fixture-browser-key' ? 200 : 400, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ data: [{ id: 'fixture-editor' }] }));

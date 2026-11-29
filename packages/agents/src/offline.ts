@@ -1,4 +1,5 @@
-import { starterVoice } from '@quillgon/core';
+import { castStarterVoices } from '@quillgon/core';
+import type { Discovery, DiscoveryKind } from '@quillgon/core';
 import type {
   AgentSuite,
   CritiqueOutput,
@@ -45,7 +46,22 @@ export class OfflineSuite implements AgentSuite {
       replacement = Array.from({ length },(_,n) => words[n] ?? extra[(n-words.length)%extra.length]).join(' ');
       if (!literal && replacement === i.target.passage) replacement = /[.!?]$/.test(replacement) ? replacement.slice(0,-1) + '…' : replacement + '.';
     }
-    return { answer: evidence.length ? 'The selected sources include “' + evidence[0].quote + '”.' : 'No selected passage supplies an answer.',
+    const discoveries: Discovery[] = [];
+    if (i.mode === 'discover' && evidence.length) {
+      const requested = Object.keys(i.quantities ?? {}).length ? i.quantities! : { character: 1,fact: 1 };
+      const passage = i.sources.map(s => s.text).join(' ');
+      const names = [...new Set(passage.match(/\b[A-Z][a-z]+\s+[A-Z][a-z]+\b/g) ?? [])];
+      for (const [key,count] of Object.entries(requested)) for (let n = 0; n < count; n++) {
+        const kind = key as DiscoveryKind, e = evidence[n % evidence.length];
+        const title = kind === 'character' ? names[n] ?? ['Avery Holt','Rowan Vale','Ellis Reed','Casey Moss','Jules Lane','Emery West','Arden Bell','Robin Shore'][n] :
+          kind === 'rule' ? 'Voice guidance ' + (n+1) : kind === 'place' ? 'Proposed setting ' + (n+1) : kind === 'relationship' ? 'Attitude ' + (n+1) : 'Observation ' + (n+1);
+        const description = kind === 'rule' ? ['Give each speaker one recognizable verbal habit.','Let unanswered questions carry tension.','Ground the scene in one concrete action.'][n%3] :
+          kind === 'character' ? 'Possible character for this passage. Supporting words: ' + e.quote : e.quote;
+        discoveries.push({ kind,title,description,from: kind === 'relationship' ? i.target?.cast[0] ?? null : null,
+          to: kind === 'relationship' ? i.target?.cast[1] ?? null : null,...e });
+      }
+    }
+    return { discoveries,answer: evidence.length ? 'The selected sources include “' + evidence[0].quote + '”.' : 'No selected passage supplies an answer.',
       evidence,replacement,options,narration: replacement !== null && i.target ? { pov: i.target.pov,tense: i.target.tense,cast: i.target.cast } : null };
   }
   // ---------------------------------------------------------------- ghostwriter (life stories)
@@ -412,6 +428,7 @@ export class OfflineSuite implements AgentSuite {
     const perAct = [Math.ceil(chapters / 4), chapters - Math.ceil(chapters / 4) - Math.max(1, Math.floor(chapters / 4)), Math.max(1, Math.floor(chapters / 4))];
     const sorted = [...plot_points].sort((a, b) => (a.position.act ?? 2) - (b.position.act ?? 2));
     const mk = (label: string, kind: StructureAlternative['kind'], rationale: string, actTitles: string[], twist: (i: number, s: string) => string): StructureAlternative => {
+      const voices = castStarterVoices(people.map(p => p.id));
       let n = 0;
       const acts = actTitles.map((title, ai) => ({
         id: `act-${ai + 1}`,
@@ -434,7 +451,7 @@ export class OfflineSuite implements AgentSuite {
         ],
         characters: people.map((p, i) => ({
           bio: { id: p.id, name: p.name, role: p.role || (i === 0 ? 'protagonist' : 'supporting'), goals: [], aliases: [], background: '', want: '', need: '', wound: '', lie: '', arc: '' },
-          voice: { style: starterVoice(p.id), speech_patterns: i === 0 ? ['direct questions', 'short sentences'] : [], sample_lines: [], avoid: [], notes: '' },
+          voice: { style: voices.get(p.id), speech_patterns: i === 0 ? ['direct questions', 'short sentences'] : [], sample_lines: [], avoid: [], notes: '' },
         })),
       };
     };
