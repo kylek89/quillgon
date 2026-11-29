@@ -43,7 +43,7 @@ export function recordSceneVersion(dir: string, folder: string, prior: { title: 
   const original = old?.original ?? keep(prior ?? current);
   const previous = prior ? keep(prior) : original, working = keep(current);
   const history = [...(old?.history ?? [original])];
-  for (const ref of [previous, working]) if (history.at(-1) !== ref) history.push(ref);
+  for (const ref of prior ? [previous, working] : [working]) if (history.at(-1) !== ref) history.push(ref);
   const next: SceneIdentity = { ...old, file, folder, role: creation?.role ?? old?.role ?? 'original', original, working, history, ...creation };
   if (!old || canonical(old) !== canonical(next)) write(metadata(folder), JSON.stringify(next, null, 2) + '\n');
   return next;

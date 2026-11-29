@@ -9,6 +9,7 @@ import { Book, ClaimLedger, Timeline } from './schemas/index.js';
 import { ProfileHistory } from './character-fields.js';
 import { canonical, fromYaml } from './util.js';
 import { GraphStore } from './store.js';
+import { recoverFileTransactions } from './file-transaction.js';
 import type { BookLibrary } from './library.js';
 
 const objectId = z.string().regex(/^[a-f0-9]{64}$/);
@@ -38,6 +39,7 @@ function included(rel: string, audio: boolean) {
 }
 
 function collectBook(dir: string, id: string, title: string, audio: boolean, objects: Archive['objects'], budget: { bytes: number }) {
+  recoverFileTransactions(dir);
   const files: Record<string, string> = {};
   function visit(folder: string, parent: string) {
     for (const entry of fs.readdirSync(folder, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name, 'en'))) {

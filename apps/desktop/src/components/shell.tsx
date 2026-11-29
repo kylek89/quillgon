@@ -149,6 +149,7 @@ export function Sidebar({ rail, onToggle }: { rail: boolean; onToggle: () => voi
         {nav.review.map((n) => (
           <NavItem key={n.view} {...n} current={route.view === n.view} count={counts[n.view]} onClick={() => go(n.view)} />
         ))}
+        <NavItem view="edits" label="Edit review" icon={FileText} current={route.view === 'edits'} onClick={() => go('edits')} />
       </nav>
       <div className="sidebar-foot">
         <NavItem view="activity" label="Book activity" icon={Activity} current={route.view === 'activity'} onClick={() => go('activity')} />
@@ -195,6 +196,7 @@ const TITLES: Record<View, string> = {
   reading: 'Approved reading copy',
   evidence: 'Story evidence',
   activity: 'Book activity',
+  edits: 'Edit review',
   notebook: 'Ghostwriter’s notebook',
   share: 'Before you share',
   revision: 'Revision',

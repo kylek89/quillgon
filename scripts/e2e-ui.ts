@@ -330,6 +330,23 @@ try {
   await details.getByText('Exact request', { exact: true }).click();
   await details.getByRole('region', { name: 'Call receipt' }).locator('pre').waitFor();
   step('book activity: finished a reader run while typing elsewhere and reopened the exact call');
+  await page.getByRole('button', { name: 'Edit review', exact: true }).click();
+  await page.getByLabel('Proposal title').fill('Review opening dialogue');
+  const selectedProse = page.getByLabel('Working passage', { exact: true });
+  await selectedProse.waitFor();
+  const originalOpening = await selectedProse.inputValue();
+  await page.getByLabel('Replacement text').fill(originalOpening + '\n\nShe waited for the answer.');
+  await page.getByLabel('Review group', { exact: true }).fill('Opening dialogue');
+  await page.getByRole('button', { name: 'Add passage to proposal' }).click();
+  await page.getByRole('button', { name: 'Save for review' }).click();
+  const reviewGroup = page.getByRole('region',{ name: 'Opening dialogue' });
+  await reviewGroup.getByLabel('Decision note').fill('Keep her hesitation.');
+  await reviewGroup.getByRole('button',{ name: 'Accept group' }).click();
+  await reviewGroup.getByRole('status').filter({ hasText: 'Keep her hesitation' }).waitFor();
+  await page.getByRole('button',{ name: 'All proposals' }).click();
+  await page.getByRole('button',{ name: 'Review opening dialogue' }).click();
+  await page.getByRole('status').filter({ hasText: 'Keep her hesitation' }).waitFor();
+  step('edit review: staged a passage, accepted its group and reopened the decision');
   const modelServer = http.createServer((req, res) => {
     res.writeHead(req.url === '/v1/models' && req.headers.authorization === 'Bearer fixture-browser-key' ? 200 : 400, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ data: [{ id: 'fixture-editor' }] }));

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { pinApprovedPassage } from './edition.js';
+import { currentFile, recoverFileTransactions, type FileChange } from './file-transaction.js';
 import { draftRevision, recordSceneVersion, sceneIdentity, type SceneIdentity } from './scene-versions.js';
 import { ProfileHistory } from './character-fields.js';
 import path from 'node:path';
@@ -33,6 +34,7 @@ import {
 } from './schemas/index.js';
 import {
   loadProject,
+  parsers,
   parseOrThrow,
   paths,
   sceneOrder,
@@ -83,6 +85,7 @@ export class GraphStore {
 
   static open(dir: string, opts: OpenOptions = {}): GraphStore {
     const s = new GraphStore(path.resolve(dir), opts);
+    recoverFileTransactions(s.dir);
     s.reload();
     // Checkpoints stage the whole tree, so the index (and a life story's recordings) must be
     // ignored even in an older repo.
@@ -421,6 +424,23 @@ export class GraphStore {
     this.write(paths.prose(id), serialise.prose(next));
     this.after(`scene:${id}`);
     return entry;
+  }
+
+  /** Prepare the same working draft and immutable versions as an author edit for a grouped decision. */
+  planProseEdit(id: string, body: string): FileChange[] {
+    const entry = this.scene(id);
+    if (entry.card.id !== id || !entry.prose) throw new Error('Choose an independently identified working passage.');
+    const files: FileChange[] = [];
+    const write = (file: string, after: string) => {
+      const before = currentFile(this.dir, file);
+      if (before !== after && !files.some(c => c.file === file)) files.push({ file, before, after });
+    };
+    const next = { meta: ProseMeta.parse({ ...entry.prose.meta, status: 'draft', word_count: wordCount(body) }), body: body.trim() };
+    const raw = currentFile(this.dir, paths.prose(id));
+    if (raw === null || parsers.prose(raw).body !== entry.prose.body) throw new Error('The source changed before preparing the reviewed passage.');
+    recordSceneVersion(this.dir, id, { title: entry.card.title, passage: entry.prose.body }, { title: entry.card.title, passage: next.body }, write);
+    files.push({ file: paths.prose(id), before: raw, after: serialise.prose(next) });
+    return files;
   }
 
   /** Record that the prose has been read back into the graph. */

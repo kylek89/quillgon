@@ -50,6 +50,7 @@ export * from './engine/interview.js';
 export * from './engine/lifebook.js';
 export * from './eval-life.js';
 export * from './research.js';
+export * from './edit-review.js';
 export * from './guide.js';
 export * from './tells.js';
 export * from './engine/research.js';

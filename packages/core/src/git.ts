@@ -121,6 +121,29 @@ export class Repo {
     return this.write(() => this.commitUnlocked(message, opts));
   }
 
+  /** Stage the reviewed bytes. A later autosave in the same passage stays in the working tree. */
+  async commitReviewed(message: string, files: { file: string; after: string | null }[]) {
+    return this.write(async () => {
+      if (!this.isRepo() || !files.length) return null;
+      await this.ensureIdentity();
+      if (await this.head()) await this.git.raw(['reset', '-q']);
+      const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'quillgon-review-'));
+      const blob = path.join(temp, 'blob');
+      try {
+        for (const change of files) {
+          if (change.after === null) await this.git.raw(['update-index', '--force-remove', '--', change.file]);
+          else {
+            fs.writeFileSync(blob, change.after);
+            const oid = (await this.git.raw(['hash-object', '-w', '--path=' + change.file, '--', blob])).trim();
+            await this.git.raw(['update-index', '--add', '--cacheinfo', '100644,' + oid + ',' + change.file]);
+          }
+        }
+        if (!(await this.git.raw(['diff', '--cached', '--name-only'])).trim()) return null;
+        return (await this.git.commit(message)).commit || null;
+      } finally { fs.rmSync(temp, { recursive: true, force: true }); }
+    });
+  }
+
   private async commitUnlocked(message: string, opts: string[] | { files?: string[]; exclude?: string[] } = {}): Promise<string | null> {
     if (!this.isRepo()) return null;
     const { files, exclude } = Array.isArray(opts) ? { files: opts, exclude: undefined } : opts;

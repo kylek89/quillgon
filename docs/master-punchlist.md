@@ -76,6 +76,8 @@ GitHub confirmed `stable` as the fork's default branch. The six-commit integrati
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
 
+- Batch D, grouped edit review. Docker passed 340 offline tests, both type checks, zero-warning lint, the scale check and all three browser workflows. Chromium saved a passage proposal, accepted its group and reopened the recorded reason. After a forced process kill between writes, reopening finished both scenes together. Editing the second scene during the outage instead restored the first and preserved the author's change. A separately restored book retained accepted and rejected groups and the exact prior passage.
+
 - Batch C, provider connections. Docker passed 336 offline tests, both type checks, zero-warning lint, the scale check and all three Chromium workflows. A loopback provider returned a temporary failure and the selected fallback was called exactly once. An authentication failure stayed on the primary. A restored book required device-local reassignment, and a native Windows test recovered a key with the current account's DPAPI. Saved and estimated costs used the assigned model and its local rates.
 
 - [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46225887483) passed the full test and browser jobs for book activity and recovery. The verified release reached stable.
