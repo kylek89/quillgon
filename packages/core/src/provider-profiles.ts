@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { createCipheriv, createDecipheriv, randomBytes, randomUUID, scryptSync } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { z } from 'zod';
 import { hashValue } from './util.js';
@@ -14,7 +14,8 @@ const connection = z.object({ name: z.string().trim().min(1).max(120), provider:
   endpoint: z.string().trim().max(1600), model: z.string().trim().max(250), price_in: rate, price_out: rate });
 const save = connection.extend({ id: z.uuid().optional(), basis: z.string().optional(), key: z.string().max(5000).optional() });
 type Profile = z.infer<typeof connection> & { id: string; sealed: string };
-const masters = new Map<string, Buffer>();
+type Storage = 'local' | 'windows' | 'mounted';
+const mountedKeyFile = '/run/secrets/quillgon_vault_key';
 function encrypt(key: Buffer, value: string) {
   const nonce = randomBytes(12), cipher = createCipheriv('aes-256-gcm', key, nonce);
   const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
@@ -31,11 +32,11 @@ function windowsProtect(value: string, seal: boolean) {
     '[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::' + method + '($bytes,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))';
   const result = spawnSync('powershell.exe', ['-NoLogo','-NoProfile','-NonInteractive','-Command',script],
     { input: seal ? Buffer.from(value, 'utf8').toString('base64') : value, encoding: 'utf8', windowsHide: true, timeout: 15000 });
-  if (result.status !== 0 || !result.stdout.trim()) throw new Error('Windows could not access the current user’s credential vault.');
+  if (result.status !== 0 || !result.stdout.trim()) throw new Error('Windows could not access the saved API key for this Windows account.');
   return seal ? result.stdout.trim() : Buffer.from(result.stdout.trim(), 'base64').toString('utf8');
 }
-const publicProfile = (p: Profile) => ({ id: p.id, name: p.name, provider: p.provider, endpoint: p.endpoint, model: p.model,
-  hasKey: !!p.sealed, price_in: p.price_in, price_out: p.price_out, basis: hashValue(p) });
+const publicProfile = (p: Profile, needsKey: boolean) => ({ id: p.id, name: p.name, provider: p.provider, endpoint: p.endpoint, model: p.model,
+  hasKey: !!p.sealed && !needsKey, needsKey, price_in: p.price_in, price_out: p.price_out, basis: hashValue(p) });
 export type PublicProfile = ReturnType<typeof publicProfile>;
 export const deviceHome = () => process.env.QUILLGON_BOOK_HOME || os.homedir();
 export function normalizedEndpoint(kind: ConnectionKind, value: string) {
@@ -51,14 +52,13 @@ export function normalizedEndpoint(kind: ConnectionKind, value: string) {
 export class ProviderProfiles {
   private db: Database.Database;
   private folder: string;
-  readonly mode: 'windows' | 'mounted' | 'passphrase';
-  constructor(home = deviceHome(), mode?: 'passphrase') {
+  private storage: Storage;
+  constructor(home = deviceHome(), storage?: Storage) {
     this.folder = path.resolve(home, '.quillgon');
     fs.mkdirSync(this.folder, { recursive: true, mode: 0o700 });
     this.db = new Database(path.join(this.folder, 'providers.sqlite'));
     this.db.pragma('journal_mode = WAL');
-    this.db.exec(`CREATE TABLE IF NOT EXISTS vault (id INTEGER PRIMARY KEY CHECK (id=1), salt TEXT NOT NULL, verifier TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, provider TEXT NOT NULL, endpoint TEXT NOT NULL, model TEXT NOT NULL, sealed TEXT NOT NULL, price_in REAL, price_out REAL);
+    this.db.exec(`CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, provider TEXT NOT NULL, endpoint TEXT NOT NULL, model TEXT NOT NULL, sealed TEXT NOT NULL, price_in REAL, price_out REAL);
       CREATE TABLE IF NOT EXISTS probes (seq INTEGER PRIMARY KEY, profile TEXT NOT NULL, at TEXT NOT NULL, outcome TEXT NOT NULL, models TEXT NOT NULL, endpoint TEXT, model TEXT);`);
     this.db.transaction(() => {
       const fields = (table: string) => new Set((this.db.pragma('table_info(' + table + ')') as { name: string }[]).map(f => f.name));
@@ -66,39 +66,56 @@ export class ProviderProfiles {
       for (const name of ['price_in','price_out']) if (!profileFields.has(name)) this.db.exec('ALTER TABLE profiles ADD COLUMN ' + name + ' REAL');
       for (const name of ['endpoint','model']) if (!probeFields.has(name)) this.db.exec('ALTER TABLE probes ADD COLUMN ' + name + ' TEXT');
     })();
-    this.mode = mode ?? (process.platform === 'win32' ? 'windows' : fs.existsSync('/run/secrets/quillgon_vault_key') ? 'mounted' : 'passphrase');
+    this.storage = storage ?? (process.platform === 'win32' ? 'windows' : fs.existsSync(mountedKeyFile) ? 'mounted' : 'local');
   }
   close() { this.db.close(); }
-  private master() {
-    const key = this.mode === 'mounted' ? Buffer.from(fs.readFileSync('/run/secrets/quillgon_vault_key', 'utf8').trim(), 'base64') : masters.get(this.folder);
-    if (!key || key.length !== 32) throw new Error('Unlock this device vault before using its credential.');
-    return key;
+
+  private localKey(create: boolean) {
+    const file = path.join(this.folder,'provider-key');
+    if (create && !fs.existsSync(file)) {
+      const temp = file + '.' + randomUUID();
+      try {
+        fs.writeFileSync(temp,randomBytes(32),{flag:'wx',mode:0o600,flush:true});
+        // Publish only a complete key. A concurrent first save may have published its own.
+        try { fs.linkSync(temp,file); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
+      } finally { fs.rmSync(temp,{force:true}); }
+    }
+    return fs.readFileSync(file);
   }
-  state() {
-    return { mode: this.mode, initialized: this.mode !== 'passphrase' || !!this.db.prepare('SELECT 1 FROM vault').get(),
-      unlocked: this.mode !== 'passphrase' || masters.has(this.folder) };
+  private seal(value: string) {
+    if (this.storage === 'windows') return 'windows:' + windowsProtect(value,true);
+    const key = this.storage === 'mounted' ? Buffer.from(fs.readFileSync(mountedKeyFile,'utf8').trim(),'base64') : this.localKey(true);
+    return this.storage + ':' + encrypt(key,value);
   }
-  unlock(passphrase: string) {
-    if (this.mode !== 'passphrase') throw new Error('This device already supplies the vault key.');
-    z.string().min(8).max(512).parse(passphrase);
-    this.db.transaction(() => {
-      const prior = this.db.prepare('SELECT salt,verifier FROM vault WHERE id=1').get() as { salt: string; verifier: string } | undefined;
-      const salt = prior?.salt ?? randomBytes(16).toString('base64'), key = scryptSync(passphrase, Buffer.from(salt, 'base64'), 32);
-      if (prior) {
-        try { if (decrypt(key, prior.verifier) !== 'quillgon-device-v1') throw new Error(); }
-        catch { key.fill(0); throw new Error('The vault passphrase did not match.'); }
-      } else this.db.prepare('INSERT INTO vault VALUES (1, ?, ?)').run(salt, encrypt(key, 'quillgon-device-v1'));
-      this.lock(); masters.set(this.folder, key);
-    })();
-    return this.state();
+  private format(sealed: string): string {
+    const end = sealed.indexOf(':');
+    // Unmarked keys from earlier releases used DPAPI, a mounted secret, or a passphrase.
+    return end >= 0 ? sealed.slice(0,end) : this.storage === 'local' ? 'legacy' : this.storage;
   }
-  lock() { masters.get(this.folder)?.fill(0); masters.delete(this.folder); }
+  private visible(p: Profile) {
+    const format = this.format(p.sealed);
+    const usable = format === 'windows' ? process.platform === 'win32' : format === 'mounted' ? fs.existsSync(mountedKeyFile)
+      : format === 'local' && fs.existsSync(path.join(this.folder,'provider-key'));
+    return publicProfile(p,!!p.sealed && !usable);
+  }
+  private readKey(p: Profile) {
+    if (!p.sealed) return '';
+    const data = p.sealed.slice(p.sealed.indexOf(':') + 1);
+    try {
+      switch (this.format(p.sealed)) {
+        case 'local': return decrypt(this.localKey(false),data);
+        case 'windows': return windowsProtect(data,false);
+        case 'mounted': return decrypt(Buffer.from(fs.readFileSync(mountedKeyFile,'utf8').trim(),'base64'),data);
+      }
+    } catch { /* A restored connection can have a different device key. */ }
+    throw new Error('Re-enter the API key for ' + p.name + ' in Settings → Models and cost, then save the connection.');
+  }
   private profile(id: string) {
     const p = this.db.prepare('SELECT * FROM profiles WHERE id=?').get(z.uuid().parse(id)) as Profile | undefined;
     if (!p) throw new Error('This book references a connection unavailable on this device. Select a local connection in Settings.');
     return p;
   }
-  list() { return (this.db.prepare('SELECT * FROM profiles ORDER BY name,id').all() as Profile[]).map(publicProfile); }
+  list() { return (this.db.prepare('SELECT * FROM profiles ORDER BY name,id').all() as Profile[]).map(p => this.visible(p)); }
   save(raw: unknown) {
     const edit = save.parse(raw);
     return this.db.transaction(() => {
@@ -109,17 +126,17 @@ export class ProviderProfiles {
       if (old?.sealed && edit.key === undefined && (endpoint !== old.endpoint || edit.provider !== old.provider))
         throw new Error('Enter a credential for the new endpoint or clear the previous credential.');
       let sealed = old?.sealed ?? '';
-      if (edit.key !== undefined) sealed = edit.key ? this.mode === 'windows' ? windowsProtect(edit.key, true) : encrypt(this.master(), edit.key) : '';
+      if (edit.key !== undefined) sealed = edit.key ? this.seal(edit.key) : '';
       if (edit.provider === 'codex') sealed = '';
       const id = old?.id ?? randomUUID();
       this.db.prepare('INSERT OR REPLACE INTO profiles VALUES (?,?,?,?,?,?,?,?)').run(id, edit.name, edit.provider, endpoint, edit.model, sealed, edit.price_in, edit.price_out);
-      return publicProfile(this.profile(id));
+      return this.visible(this.profile(id));
     })();
   }
   resolve(id: string) {
     const p = this.profile(id);
     if (!p.sealed && (p.provider === 'openai' || p.provider === 'anthropic')) throw new Error('Save a credential for ' + p.name + ' on this device.');
-    const key = p.sealed ? this.mode === 'windows' ? windowsProtect(p.sealed, false) : decrypt(this.master(), p.sealed) : '';
+    const key = this.readKey(p);
     return { id: p.id, provider: p.provider, model: p.model, endpoint: p.endpoint, key, price_in: p.price_in ?? undefined, price_out: p.price_out ?? undefined };
   }
   probes(id: string) {

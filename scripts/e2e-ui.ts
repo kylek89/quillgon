@@ -555,11 +555,7 @@ try {
     await page.getByRole('button', { name: 'Models and cost', exact: true }).click();
     const connections = page.getByRole('region', { name: 'Provider connections' });
     await connections.getByRole('button', { name: 'Add connection' }).waitFor();
-    if (await connections.getByLabel('New vault passphrase').count()) {
-      await connections.getByLabel('New vault passphrase').fill('browser fixture passphrase');
-      await connections.getByRole('button', { name: 'Create device vault' }).click();
-      await connections.getByRole('button', { name: 'Lock device vault' }).waitFor();
-    }
+    if (await connections.getByText(/vault|passphrase/i).count()) throw new Error('Provider setup unexpectedly requires a passphrase.');
     await connections.getByRole('button', { name: 'Add connection' }).click();
     await connections.getByLabel('Connection name').fill('Browser editing model');
     await connections.getByLabel('Provider base URL').fill('http://127.0.0.1:' + (modelServer.address() as { port: number }).port + '/v1');

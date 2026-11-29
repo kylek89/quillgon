@@ -29,7 +29,6 @@ it('binds credentials to device connections, discovers models and follows one al
   mock.listen(0, '127.0.0.1'); await once(mock,'listening');
   const url = 'http://127.0.0.1:' + (mock.address() as { port: number }).port;
   try {
-    if (device.mode === 'passphrase') device.unlock('fixture passphrase');
     const make = (name: string, key: string) => device.save({ name, provider: 'openai-compatible', endpoint: url + '/' + name, model: 'local-test', key });
     const primary = make('primary', keyA), fallback = make('fallback', keyB);
     expect(device.list().every(p => p.hasKey)).toBe(true);
@@ -61,25 +60,8 @@ it('binds credentials to device connections, discovers models and follows one al
       expect(received).toHaveLength(1);
     } finally { foreign.close(); }
   } finally {
-    mock.close(); device.lock(); device.close(); store.close(); library.close();
+    mock.close(); device.close(); store.close(); library.close();
     if (beforeHome === undefined) delete process.env.QUILLGON_BOOK_HOME; else process.env.QUILLGON_BOOK_HOME = beforeHome;
     if (beforeOffline === undefined) delete process.env.QUILLGON_OFFLINE; else process.env.QUILLGON_OFFLINE = beforeOffline;
   }
 }, 60_000);
-
-it('reopens an encrypted portable-runtime vault only with its device passphrase', () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'quillgon-lock-'));
-  const profiles = new ProviderProfiles(home, 'passphrase');
-  profiles.unlock('a local passphrase');
-  const key = 'fixture-key-never-stored-as-plain-text';
-  const p = profiles.save({ name: 'Local editor', provider: 'openai-compatible', endpoint: 'http://localhost:1234/v1', model: 'local', key });
-  profiles.lock(); profiles.close();
-  const next = new ProviderProfiles(home, 'passphrase');
-  try {
-    expect(() => next.resolve(p.id)).toThrow('Unlock');
-    expect(() => next.unlock('a wrong phrase')).toThrow('did not match');
-    next.unlock('a local passphrase'); expect(next.resolve(p.id).key).toBe(key);
-    const folder = path.join(home,'.quillgon');
-    for (const file of fs.readdirSync(folder)) expect(fs.readFileSync(path.join(folder,file)).includes(Buffer.from(key))).toBe(false);
-  } finally { next.lock(); next.close(); }
-});

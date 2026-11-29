@@ -38,12 +38,7 @@ export async function probeProfile(id: string) {
   return device(profiles => { profiles.recordProbe(p, outcome, models); return profiles.probes(p.id); });
 }
 export function registerProviderRoutes(route: RegisterRoute) {
-  route('GET', '/api/providers', ({ engine }) => device(profiles => ({ profiles: profiles.list(), vault: profiles.state(), ...routes(engine.store) })));
-  route('POST', '/api/providers/vault', ({ body }) => device(profiles => {
-    if (body.action === 'lock') { profiles.lock(); return profiles.state(); }
-    if (body.action === 'unlock') return profiles.unlock(body.passphrase);
-    throw new HttpError(400, 'Choose an available vault action.');
-  }));
+  route('GET', '/api/providers', ({ engine }) => device(profiles => ({ profiles: profiles.list(), ...routes(engine.store) })));
   route('POST', '/api/providers', ({ body }) => device(profiles => profiles.save(body)));
   route('GET', '/api/providers/:id/probes', ({ params }) => device(profiles => profiles.probes(params.id)));
   route('POST', '/api/providers/:id/probes', ({ params }) => probeProfile(params.id));

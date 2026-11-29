@@ -6,27 +6,12 @@ import { useApp } from '../lib/app';
 import { useUnsavedChanges } from '../lib/unsaved';
 
 interface Settings {
-  profiles: PublicProfile[]; vault: { mode: 'windows' | 'mounted' | 'passphrase'; unlocked: boolean; initialized: boolean };
+  profiles: PublicProfile[];
   basis: string; tasks: string[]; assigned: Record<string, TaskRoute>;
 }
 type Probe = { at: string; outcome: string; models: string[]; endpoint: string | null; model: string | null };
 const kindLabels: Record<ConnectionKind,string> = { openai: 'OpenAI', anthropic: 'Anthropic', 'openai-compatible': 'OpenAI-compatible', codex: 'Codex subscription' };
-function Vault({ state, reload }: { state: Settings['vault']; reload: () => void }) {
-  const [phrase, setPhrase] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
-  async function control(action: 'lock' | 'unlock') {
-    setBusy(true); setError('');
-    try { await post('/providers/vault', { action, passphrase: phrase }); setPhrase(''); reload(); }
-    catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-  }
-  if (state.mode !== 'passphrase') return <p>{state.mode === 'windows' ? 'Windows protects credentials for this user account.' : 'The mounted device key protects credentials in this container.'}</p>;
-  return <div className="stack">{state.unlocked ? <div><Button disabled={busy} onClick={() => control('lock')}>Lock device vault</Button></div> :
-    <><Field label={state.initialized ? 'Vault passphrase' : 'New vault passphrase'} hint="At least eight characters. The vault locks when the studio restarts.">
-      <input className="input" type="password" value={phrase} autoComplete={state.initialized ? 'current-password' : 'new-password'} onChange={e => setPhrase(e.target.value)} /></Field>
-      <div><Button disabled={busy || phrase.length < 8} onClick={() => control('unlock')}>{state.initialized ? 'Unlock device vault' : 'Create device vault'}</Button></div></>}
-    {error && <p role="alert">{error}</p>}</div>;
-}
-
-function Connection({ profile, unlocked, done, cancel }: { profile?: PublicProfile; unlocked: boolean; done: (id: string) => void; cancel: () => void }) {
+function Connection({ profile, done, cancel }: { profile?: PublicProfile; done: (id: string) => void; cancel: () => void }) {
   const [name, setName] = useState(profile?.name ?? ''), [provider, setProvider] = useState<ConnectionKind>(profile?.provider ?? 'openai-compatible');
   const [endpoint, setEndpoint] = useState(profile?.endpoint ?? ''), [model, setModel] = useState(profile?.model ?? '');
   const [inputRate, setInputRate] = useState(String(profile?.price_in ?? '')), [outputRate, setOutputRate] = useState(String(profile?.price_out ?? ''));
@@ -52,9 +37,9 @@ function Connection({ profile, unlocked, done, cancel }: { profile?: PublicProfi
     {provider !== 'codex' && <details><summary>Token pricing</summary>
       <Field label="USD per million input tokens"><input className="input" type="number" min="0" step="any" value={inputRate} onChange={e => setInputRate(e.target.value)} /></Field>
       <Field label="USD per million output tokens"><input className="input" type="number" min="0" step="any" value={outputRate} onChange={e => setOutputRate(e.target.value)} /></Field></details>}
-    {provider !== 'codex' && <><Field label={profile?.hasKey ? 'Replacement API key' : 'Connection API key'} hint={unlocked ? 'Stored encrypted on this device. Local endpoints may accept an empty key.' : 'Unlock the device vault to store a key.'}>
-      <input className="input" type="password" autoComplete="new-password" disabled={!unlocked || clear} value={key} onChange={e => setKey(e.target.value)} /></Field>
-      {profile?.hasKey && <label><input type="checkbox" checked={clear} onChange={e => setClear(e.target.checked)} /> Clear the saved key</label>}</>}
+    {provider !== 'codex' && <><Field label={profile?.hasKey ? 'Replacement API key' : 'Connection API key'} hint="Saved on this device for future sessions.">
+      <input className="input" type="password" autoComplete="new-password" disabled={clear} value={key} onChange={e => setKey(e.target.value)} /></Field>
+      {(profile?.hasKey || profile?.needsKey) && <label><input type="checkbox" checked={clear} onChange={e => setClear(e.target.checked)} /> Clear the saved key</label>}</>}
     {error && <p role="alert">{error}</p>}
     <div className="btn-row"><Button variant="primary" disabled={!name.trim() || (provider !== 'codex' && !model.trim())} onClick={save}>Save connection</Button><Button onClick={cancel}>Cancel</Button></div>
   </fieldset>;
@@ -94,7 +79,11 @@ export function ProviderSettings() {
   const reload = useCallback(() => { setVersion(n => n + 1); void refresh(); }, [refresh]);
   useEffect(() => {
     let live = true;
-    get<Settings>('/providers').then(s => { if (live) { setSettings(s); setSelected(id => id || s.profiles[0]?.id || ''); } }, e => { if (live) setError(e.message); });
+    get<Settings>('/providers').then(s => {
+      if (!live) return;
+      setSettings(s);
+      setSelected(id => [id,s.assigned.default?.primary].find(value => s.profiles.some(p => p.id===value)) ?? s.profiles[0]?.id ?? '');
+    }, e => { if (live) setError(e.message); });
     return () => { live = false; };
   }, [project?.dir, version]);
   useEffect(() => {
@@ -102,6 +91,7 @@ export function ProviderSettings() {
     if (selected) get<Probe[]>('/providers/' + selected + '/probes').then(p => { if (live) setProbes(p); }, e => { if (live) setError(e.message); });
     return () => { live = false; };
   }, [selected, version]);
+  const selectedProfile = settings?.profiles.find(p => p.id === selected);
   async function probe() {
     setBusy(true); setError('');
     try { setProbes(await post<Probe[]>('/providers/' + selected + '/probes')); }
@@ -110,12 +100,12 @@ export function ProviderSettings() {
   return <section className="card stack lg" aria-label="Provider connections"><h3>Provider connections</h3>
     <p>Credentials and connection details stay on this device. Books and backups carry the selected connection IDs. Testing a connection requests the provider’s model list.</p>
     {error && <p role="alert">{error}</p>}{settings && <>
-      <Vault state={settings.vault} reload={reload} />
-      {edit !== null ? <Connection key={edit} profile={settings.profiles.find(p => p.id === edit)} unlocked={settings.vault.unlocked}
+      {edit !== null ? <Connection key={edit} profile={settings.profiles.find(p => p.id === edit)}
         done={id => { setSelected(id); setEdit(null); setNotice('Connection saved.'); reload(); }} cancel={() => setEdit(null)} /> :
         <>{!!settings.profiles.length && <Field label="Saved connection"><select className="select" disabled={busy} value={selected} onChange={e => setSelected(e.target.value)}>
           {settings.profiles.map(p => <option key={p.id} value={p.id}>{p.name} · {p.model || 'Account default'}</option>)}</select></Field>}
-          <div className="btn-row"><Button onClick={() => setEdit('new')}>Add connection</Button>{selected && <><Button onClick={() => setEdit(selected)}>Edit connection</Button>
+          {selectedProfile?.needsKey && <p role="status">Enter the API key once to reconnect this saved connection.</p>}
+          <div className="btn-row"><Button onClick={() => setEdit('new')}>Add connection</Button>{selected && <><Button onClick={() => setEdit(selected)}>{selectedProfile?.needsKey ? 'Enter API key' : 'Edit connection'}</Button>
             <Button disabled={busy} onClick={probe}>{busy ? 'Testing connection…' : 'Test connection'}</Button></>}</div>
           {!!probes.length && <details open><summary>Connection checks</summary><ul>{probes.map((p,i) => <li key={i}>{new Date(p.at).toLocaleString()} · {p.outcome}
             {p.endpoint && <div>{p.endpoint}</div>}{!!p.models.length && <details><summary>{p.models.length} available {p.models.length === 1 ? 'model' : 'models'}</summary><ul>{p.models.map(m => <li key={m}>{m}</li>)}</ul></details>}</li>)}</ul></details>}</>}
