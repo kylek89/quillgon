@@ -1,54 +1,19 @@
 import { useState } from 'react';
-import { Star } from 'lucide-react';
 import type { PublicProfile, SharedModels } from '@quillgon/core';
 import { AgentName, CODEX_MODELS, DEFAULT_AGENT_TIERS, DEFAULT_MODELS, ModelTier, tierRoute, type ModelConfig } from '@quillgon/core/schemas';
 import { Button, Field } from '../components/ui';
+import { ConnectionModel } from '../components/connection-model';
+import { baseProviderLabels, type ModelCatalogs } from '../lib/provider-settings';
 import { put } from '../lib/api';
 import { useApp } from '../lib/app';
 import { useUnsavedChanges } from '../lib/unsaved';
-
-type ModelCatalog = { models: string[]; favorites: string[] };
-export type ModelCatalogs = Record<string, ModelCatalog>;
-const builtIns: Record<ModelConfig['provider'], string> = {
-  openai: 'OpenAI API', codex: 'Codex subscription', anthropic: 'Anthropic', 'openai-compatible': 'Custom endpoint', offline: 'Offline',
-};
-
-export function ConnectionModel({ label, profile, catalog, value = '', onChange, reload }: {
-  label: string; profile: PublicProfile; catalog?: ModelCatalog; value?: string; onChange: (value: string) => void; reload: () => void;
-}) {
-  const [manual, setManual] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const { models = [], favorites = [] } = catalog ?? {};
-  const custom = manual || (!!value && !models.includes(value) && !favorites.includes(value));
-  const selected = (custom ? value : value || profile.model).trim();
-  const favorite = favorites.includes(selected);
-  async function toggleFavorite() {
-    setBusy(true); setError('');
-    try { await put('/providers/' + profile.id + '/favorites', { model: selected, favorite: !favorite }); reload(); }
-    catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-  }
-  return <div className="stack">
-    <div className="model-picker"><select className="select" aria-label={label} value={custom ? ':custom' : value} onChange={e => {
-      setManual(e.target.value === ':custom');
-      if (e.target.value !== ':custom') onChange(e.target.value);
-    }}>
-      <option value="">Connection model · {profile.model || 'Account default'}</option>
-      {!!favorites.length && <optgroup label="Favorites">{favorites.map(model => <option key={model}>{model}</option>)}</optgroup>}
-      <optgroup label="Available models">{models.filter(model => !favorites.includes(model) && (model !== profile.model || model === value)).map(model => <option key={model}>{model}</option>)}</optgroup>
-      <option value=":custom">Enter model ID…</option>
-    </select>
-    <Button type="button" iconOnly icon={<Star size={16} fill={favorite ? 'currentColor' : 'none'} />} tip="Favorite model"
-      aria-label={'Favorite ' + (selected || 'model')} aria-pressed={favorite} disabled={busy || !selected} onClick={toggleFavorite} /></div>
-    {custom && <input className="input mono" aria-label={label + ' ID'} placeholder="Model ID" value={value} onChange={e => onChange(e.target.value)} />}
-    {error && <span role="alert">{error}</span>}
-  </div>;
-}
 
 function modelOptions(profiles: PublicProfile[], defaultName?: string) {
   return <>
     <option value="inherit">Use library default{defaultName ? ' · ' + defaultName : ''}</option>
     {profiles.length > 0 && <optgroup label="Saved connections">{profiles.map(profile =>
       <option key={profile.id} value={profile.id}>{profile.name}</option>)}</optgroup>}
-    <optgroup label="Built-in providers">{Object.entries(builtIns).map(([id, label]) =>
+    <optgroup label="Built-in providers">{Object.entries(baseProviderLabels).map(([id, label]) =>
       <option key={id} value={'base:' + id}>{label}</option>)}</optgroup>
   </>;
 }
@@ -125,7 +90,7 @@ export function ModelTiers({ profiles, catalogs, reload }: { profiles: PublicPro
       })}
       {direct.length > 0 && <details><summary>Advanced settings for direct providers</summary><div className="stack">{direct.map(tier => {
         const m = base(tier);
-        return <fieldset key={tier} className="grid-2"><legend>{tier} · {builtIns[m.provider]}</legend>
+        return <fieldset key={tier} className="grid-2"><legend>{tier} · {baseProviderLabels[m.provider]}</legend>
           {m.provider !== 'codex' && <><Field label="Base URL"><input className="input mono" value={m.base_url ?? ''} onChange={e => editBase(tier, { base_url: e.target.value })} /></Field>
             <Field label="Key variable"><input className="input mono" value={m.api_key_env ?? ''} onChange={e => editBase(tier, { api_key_env: e.target.value })} /></Field>
             <Field label="USD per million input tokens"><input className="input" type="number" min="0" step="any" value={m.price_in ?? 0} onChange={e => editBase(tier, { price_in: Number(e.target.value) })} /></Field>

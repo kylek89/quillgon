@@ -593,8 +593,16 @@ try {
     if (req.url !== '/v1/chat/completions') { res.writeHead(404).end(); return; }
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk);
-    const { model } = JSON.parse(Buffer.concat(chunks).toString());
+    const { model, messages } = JSON.parse(Buffer.concat(chunks).toString());
     if (!availableModels.includes(model)) { res.writeHead(400).end(); return; }
+    if (messages[0].content.includes('"narration"')) {
+      const { sources } = JSON.parse(messages[messages.length - 1].content);
+      const source = sources.find((s: { text: string }) => s.text.trim());
+      const reply = { answer: 'Director answered using ' + model + '.', evidence: source ? [{ slot: source.slot, quote: source.text.trim().slice(0, 32) }] : [],
+        replacement: null, narration: null, options: [] };
+      res.end(JSON.stringify({ model, choices: [{ message: { content: JSON.stringify(reply) } }] }));
+      return;
+    }
     ideaModels.push(model);
     const candidates = [{ kind: 'what-if', text: 'A letter arrives from ' + model + '.', probability: 0.1 }];
     res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ candidates }) } }] }));
@@ -682,6 +690,38 @@ try {
     await page.locator('article.idea').filter({ hasText: 'A letter arrives from fixture-task.' }).first().waitFor();
     if (ideaModels.slice(4).join(',') !== Array(4).fill('fixture-task').join(',')) throw new Error('The task model did not take priority over its tier');
     step('hybrid models: saved a mixed provider setup, ran Ideas on the tier model, then ran it on a task-specific model');
+    const pane = page.getByRole('complementary', { name: 'Director Chat' });
+    if (!await pane.isVisible()) await page.getByRole('button', { name: 'Open Director pane' }).click();
+    const modelButton = pane.getByRole('button', { name: /^Director model ·/ });
+    await pane.getByLabel('Message to the Director').fill('Help me develop this idea.');
+    await modelButton.click();
+    const directorProvider = pane.getByLabel('Director provider');
+    const directorModel = pane.getByRole('combobox', { name: 'Director model', exact: true });
+    if (await directorProvider.inputValue() !== '' || await directorModel.inputValue() !== 'fixture-ideas') throw new Error('Director did not show its inherited tier model');
+    if (!(await directorModel.locator('optgroup[label="Favorites"] option').allTextContents()).includes('fixture-ideas')) throw new Error('Director is missing the saved favorite');
+    await directorProvider.selectOption({ label: 'Lenovo PXG' });
+    await directorModel.selectOption('fixture-task');
+    const star = pane.getByRole('button', { name: 'Favorite fixture-task', exact: true });
+    await star.click();
+    await until(async () => (await star.getAttribute('aria-pressed')) === 'true', 'starred model in Director');
+    await pane.getByRole('button', { name: 'Use for Director' }).click();
+    await pane.getByRole('button', { name: 'Director model · Lenovo PXG · fixture-task', exact: true }).waitFor();
+    if (await pane.getByLabel('Message to the Director').inputValue() !== 'Help me develop this idea.') throw new Error('Switching Director models cleared the composer');
+    await pane.getByRole('button', { name: 'Send direction' }).click();
+    await pane.getByText('Director answered using fixture-task.', { exact: true }).waitFor();
+    await page.goto(base + '/#/settings/models');
+    await connections.getByLabel('Task', { exact: true }).selectOption('direct');
+    if (await taskModel.inputValue() !== 'fixture-task') throw new Error('Director route missing in Settings');
+    const sharedStar = connections.getByRole('button', { name: 'Favorite fixture-task', exact: true });
+    await sharedStar.click();
+    await until(async () => (await sharedStar.getAttribute('aria-pressed')) === 'false', 'removed Director favorite from Settings');
+    await modelButton.click();
+    await until(async () => (await star.getAttribute('aria-pressed')) === 'false', 'Director sees removed favorite');
+    await directorProvider.selectOption('');
+    await pane.getByRole('button', { name: 'Use for Director' }).click();
+    await pane.getByRole('button', { name: 'Director model · Lenovo PXG · fixture-ideas', exact: true }).waitFor();
+    if ((await api('/providers')).assigned.direct || (await api('/providers')).assigned.diverge.model !== 'fixture-task') throw new Error('Resetting Director affected other tasks');
+    step('Director models: chose and starred a model in chat, sent a verified reply, synced Settings and restored tier inheritance');
     process.env.QUILLGON_OFFLINE = '1';
     await page.getByRole('button', { name: 'Library', exact: true }).click();
     const books = page.getByRole('region', { name: 'Library', exact: true });

@@ -11,6 +11,8 @@
 .director-log article { padding:8px 0 16px; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
 .director-log article h3 { color:var(--accent); font-size:14px; }
 .director-composer { flex:0 1 auto; max-height:65%; overflow:auto; border-top:1px solid var(--border); padding:12px 16px; }
+.director-model > button { text-align: start; max-width: 100%; overflow-wrap: anywhere; }
+.director-model fieldset { padding: var(--s-2) 0; border: 0; }
 .director-actions { display:flex; flex-wrap:wrap; gap:6px; }
 .director-answers { display:grid; gap:14px; margin:0; padding-inline-start:22px; }
 .director-answers p { margin:4px 0 6px; }

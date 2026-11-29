@@ -4,6 +4,7 @@ import { Button, Field } from '../components/ui';
 import { SavedSource } from '../components/saved-source';
 import { get, post, put } from '../lib/api';
 import { useApp } from '../lib/app';
+import { DirectorModel } from './director-model';
 import { ContextInspector } from './context-inspector';
 import { useDirectorWorkspace } from './director-workspace';
 import { NotebookPen, X } from 'lucide-react';
@@ -56,6 +57,7 @@ function Comparison({ turn,index,existing,refresh }: { turn: Turn;index: number;
 export function DirectorChat({ at }: { at?: string }) {
   const { project,go,job,directorOpen,setDirectorOpen,route,toast } = useApp();
   const workspace = useDirectorWorkspace();
+  const [modelPending, setModelPending] = useState(false);
   const log = useRef<HTMLElement>(null);
   const localKey = 'quillgon-director:' + (project?.book.book_id ?? project?.dir);
   const [room,setRoom] = useState<Room | null>(null),[draft,setDraft] = useState<DirectorDraft | null>(null);
@@ -110,7 +112,7 @@ export function DirectorChat({ at }: { at?: string }) {
   }
   async function reload() { setRoom(await get<Room>('/director')); }
   async function send(brainstorm = false) {
-    if (!draft || busy) return; setBusy(true); setError('');
+    if (!draft || busy || modelPending) return; setBusy(true); setError('');
     try {
       const page = workspace.read()?.page;
       const sent = brainstorm ? { ...draft, mode:'compare' as const, options:3, targets:[], context:undefined, topic:null,
@@ -161,7 +163,7 @@ export function DirectorChat({ at }: { at?: string }) {
       <div className="director-actions">
         {summary.next && <Button size="sm" onClick={workspace.advance} aria-label={'Next step · '+summary.next}>{summary.next}</Button>}
         {summary.generate && <Button size="sm" onClick={workspace.generate} aria-label={'Planning action · '+summary.generate}>{summary.generate}</Button>}
-        {summary.question && <Button size="sm" disabled={busy} onClick={()=>send(true)}>Brainstorm answers</Button>}
+        {summary.question && <Button size="sm" disabled={busy || modelPending} onClick={()=>send(true)}>Brainstorm answers</Button>}
       </div>
       <details className="director-tools" open={at?.startsWith('scene--') || undefined}><summary>Direction, sources and targets</summary><div className="stack">
       <ContextInspector topics={room.topics} active={draft.context} onUse={context => update({ ...draft,context })} />
@@ -180,10 +182,11 @@ export function DirectorChat({ at }: { at?: string }) {
         try { await put('/sources/pins/book-director',{ basis: room.pins.basis,pins: room.pins.pins.filter((_,j) => i !== j) }); await reload(); } catch (e) { setError((e as Error).message); }
       }}>Unpin source</Button></div>)}
       </div></details>
+      {directorOpen && <DirectorModel busy={busy} setPending={setModelPending} />}
       <Field label="Message to the Director"><textarea ref={messageBox} className="textarea" rows={2} maxLength={5000} value={draft.message}
         onChange={e => update({ ...draft,message: e.target.value,focus: 'message',cursor: e.target.selectionStart })}
         onSelect={e => { if (draft.focus !== 'message' || draft.cursor !== e.currentTarget.selectionStart) update({ ...draft,focus: 'message',cursor: e.currentTarget.selectionStart }); }} /></Field>
-      <div><Button variant="primary" disabled={busy || !draft.message.trim() || (!(questionDiscussion && summary.question) && ['revise','continue'].includes(draft.mode) && !draft.targets.length)} onClick={()=>send()}>{busy?'Thinking…':'Send direction'}</Button></div>
+      <div><Button variant="primary" disabled={busy || modelPending || !draft.message.trim() || (!(questionDiscussion && summary.question) && ['revise','continue'].includes(draft.mode) && !draft.targets.length)} onClick={()=>send()}>{busy?'Thinking…':'Send direction'}</Button></div>
     </section></>}
   </aside>;
 }

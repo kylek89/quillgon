@@ -1,16 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ConnectionKind, PublicProfile, TaskRoute } from '@quillgon/core';
 import { DEFAULT_AGENT_TIERS, DEFAULT_MODELS, TASK_AGENTS, tierRoute } from '@quillgon/core/schemas';
-import { ConnectionModel, ModelTiers, type ModelCatalogs } from './model-tiers';
+import { ModelTiers } from './model-tiers';
+import { ConnectionModel } from '../components/connection-model';
+import { useProviderSettings, type ProviderSettingsData } from '../lib/provider-settings';
 import { Button, Field } from '../components/ui';
 import { get, post, put } from '../lib/api';
 import { useApp } from '../lib/app';
 import { useUnsavedChanges } from '../lib/unsaved';
 
-interface Settings {
-  profiles: PublicProfile[]; catalogs: ModelCatalogs;
-  shared: boolean; basis: string; tasks: string[]; assigned: Record<string, TaskRoute>;
-}
 type Probe = { at: string; outcome: string; models: string[]; endpoint: string | null; model: string | null };
 const openRouterEndpoint = 'https://openrouter.ai/api/v1';
 type ProviderChoice = ConnectionKind | 'openrouter';
@@ -59,7 +57,7 @@ function Connection({ profile, done, cancel }: { profile?: PublicProfile; done: 
   </fieldset>;
 }
 
-function Routes({ settings, reload }: { settings: Settings; reload: () => void }) {
+function Routes({ settings, reload }: { settings: ProviderSettingsData; reload: () => void }) {
   const { project } = useApp();
   const [task, setTask] = useState('default'), saved = settings.assigned[task] ?? null;
   const [edit, setEdit] = useState<TaskRoute | null | undefined>();
@@ -86,7 +84,7 @@ function Routes({ settings, reload }: { settings: Settings; reload: () => void }
   function choose(key: string) { setReset(n => n + 1); setTask(key); setEdit(undefined); setNotice(''); setError(''); }
   async function save() {
     setBusy(true); setError('');
-    try { await put('/providers/routes', { task, basis: settings.basis, value: current }); setNotice('Task route saved for all books.'); reload(); }
+    try { await put('/providers/routes', { task, basis: settings.basis, value: current }); setEdit(undefined); setNotice('Task route saved for all books.'); reload(); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <fieldset className="stack" disabled={busy}><legend>Task routing for all books</legend>
@@ -115,20 +113,12 @@ function Routes({ settings, reload }: { settings: Settings; reload: () => void }
 }
 
 export function ProviderSettings() {
-  const { project, refresh } = useApp();
-  const [settings, setSettings] = useState<Settings | null>(null), [version, setVersion] = useState(0);
+  const { settings, error: loadError, reload, version } = useProviderSettings();
   const [selected, setSelected] = useState(''), [edit, setEdit] = useState<string | null>(null), [probes, setProbes] = useState<Probe[]>([]);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
-  const reload = useCallback(() => { setVersion(n => n + 1); void refresh(); }, [refresh]);
   useEffect(() => {
-    let live = true;
-    get<Settings>('/providers').then(s => {
-      if (!live) return;
-      setSettings(s);
-      setSelected(id => [id,s.assigned.default?.primary].find(value => s.profiles.some(p => p.id===value)) ?? s.profiles[0]?.id ?? '');
-    }, e => { if (live) setError(e.message); });
-    return () => { live = false; };
-  }, [project?.dir, project?.modelSettings.basis, version]);
+    if (settings) setSelected(id => [id,settings.assigned.default?.primary].find(value => settings.profiles.some(p => p.id===value)) ?? settings.profiles[0]?.id ?? '');
+  }, [settings]);
   useEffect(() => {
     let live = true; setProbes([]);
     if (selected) get<Probe[]>('/providers/' + selected + '/probes').then(p => { if (live) setProbes(p); }, e => { if (live) setError(e.message); });
@@ -142,7 +132,7 @@ export function ProviderSettings() {
   }
   return <><section className="card stack lg" aria-label="Provider connections"><h3>Provider connections</h3>
     <p>Save a connection once and use it across your library. Tasks use their tier’s provider and model unless you assign the task its own connection.</p>
-    {error && <p role="alert">{error}</p>}{settings && <>
+    {(error || loadError) && <p role="alert">{error || loadError}</p>}{settings && <>
       {settings.shared && settings.assigned.default && <p><strong>Default for all books</strong>{' · '}
         {settings.profiles.find(p => p.id === settings.assigned.default.primary)?.name ?? 'Unavailable connection'}</p>}
       {edit !== null ? <Connection key={edit} profile={settings.profiles.find(p => p.id === edit)}
