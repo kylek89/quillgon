@@ -6,6 +6,8 @@ import type { CompTitle, Evidence, ResearchGap, ResearchRun, ResearchView as Dat
 import { ago, cx, plural } from '../lib/util';
 import { Badge, Button, Empty, Field, Segmented, Working } from '../components/ui';
 import { fieldTarget, MicButton, useDictation } from '../components/dictate';
+import { SourceAttachments } from './source-attachments';
+import { SavedSource } from '../components/saved-source';
 
 type Tab = 'shelf' | 'evidence' | 'questions' | 'material' | 'runs';
 
@@ -64,7 +66,7 @@ export function ResearchView() {
         {tab === 'shelf' && <Shelf data={data} onChange={apply} />}
         {tab === 'evidence' && <EvidenceList data={data} onChange={apply} />}
         {tab === 'questions' && <Questions data={data} onChange={apply} canAsk={!!p.life} />}
-        {tab === 'material' && <Material data={data} onChange={() => (load(), refresh())} />}
+        {tab === 'material' && <div className="stack"><SourceAttachments onChange={() => { void load(); void refresh(); }} /><Material data={data} onChange={() => (load(), refresh())} /></div>}
         {tab === 'runs' && <Runs data={data} />}
       </div>
     </div>
@@ -252,6 +254,7 @@ function EvidenceList({ data, onChange }: { data: Data; onChange: (d: Data) => v
               <span className="grow stack sm">
                 <span className="primary-text">{e.claim}</span>
                 {e.quote && e.quote !== e.claim && <blockquote className="verbatim">“{e.quote}”</blockquote>}
+                {e.citation && <SavedSource citation={e.citation} label="Read supporting words" />}
                 <span className="row wrap small">
                   <Badge kind={c.kind}>{s?.kind === 'upload' && e.check === 'found' ? 'Quote found in your file' : c.label}</Badge>
                   {e.status === 'kept' && <Badge kind="success">Kept</Badge>}

@@ -9,9 +9,12 @@
   "dependencies": {
     "@quillgon/agents": "workspace:*",
     "@quillgon/core": "workspace:*",
+    "chokidar": "4.0.3",
     "docx": "9.5.1",
     "fflate": "0.8.2",
     "pdfmake": "0.2.20",
+    "unpdf": "2.2.3",
+    "xml-js": "1.6.11",
     "zod": "^4.1.0"
   }
 }

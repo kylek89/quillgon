@@ -10,6 +10,7 @@ import { ProfileHistory } from './character-fields.js';
 import { canonical, fromYaml } from './util.js';
 import { GraphStore } from './store.js';
 import { recoverFileTransactions } from './file-transaction.js';
+import { verifyAttachmentSources } from './attachments.js';
 import type { BookLibrary } from './library.js';
 
 const objectId = z.string().regex(/^[a-f0-9]{64}$/);
@@ -139,6 +140,7 @@ export async function restoreArchive(library: BookLibrary, bytes: Buffer) {
       try {
         const damaged = checkSavedRevisions(dir);
         if (damaged.length) throw new Error('A saved passage failed verification: ' + damaged[0].revision);
+        verifyAttachmentSources(store);
         await store.repo.init();
         store.repo.ensureIgnored(['audio/']);
         await store.checkpoint('Restored from ' + manifest.name);

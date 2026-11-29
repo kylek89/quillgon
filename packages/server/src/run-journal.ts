@@ -3,7 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { canonical, Id, sha, type CallContext, type CallOutcome, type ExtractionResult } from '@quillgon/core';
+import { canonical, Id, sha, sourceFile, type CallContext, type CallOutcome, type ExtractionResult } from '@quillgon/core';
 
 const runId = z.string().max(100).regex(/^[a-z][a-z0-9-]+$/);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -90,6 +90,10 @@ export class RunJournal {
     return files.filter(f => number === undefined || Number(f.split('-')[0]) === number).map(f => {
       const receipt = read(path.join(folder, f)) as Record<string, unknown>;
       if (number === undefined) delete receipt.request;
+      else {
+        const key = id + ':' + number;
+        receipt.citation = { kind: 'call',key,file: sourceFile('call',key),revision: receipt.requestHash,storage: 'call',start: 0,end: JSON.stringify(receipt.request ?? null,null,2).length };
+      }
       return receipt;
     });
   }

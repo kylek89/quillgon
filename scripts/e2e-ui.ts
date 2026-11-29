@@ -329,6 +329,8 @@ try {
   await details.getByRole('button', { name: 'Call 1 · read', exact: true }).click();
   await details.getByText('Exact request', { exact: true }).click();
   await details.getByRole('region', { name: 'Call receipt' }).locator('pre').waitFor();
+  await details.getByRole('button',{ name: 'Read recorded call context' }).click();
+  await details.getByRole('region',{ name: 'Saved source' }).locator('mark').waitFor();
   step('book activity: finished a reader run while typing elsewhere and reopened the exact call');
   await page.getByRole('button', { name: 'Edit review', exact: true }).click();
   await page.getByLabel('Proposal title').fill('Review opening dialogue');

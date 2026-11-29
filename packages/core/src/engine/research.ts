@@ -4,6 +4,7 @@ import { DEFAULT_MODELS, isLifeBook, type CompTitle, type Evidence, type ModelTi
 import { DEFAULT_AGENT_TIERS } from '../schemas/index.js';
 import { catalogueDetails, checkQuote, mergeFindings, normaliseText, quoteInText, researchId, researchPlan, searchCatalogue, type CatalogueBook, type Fetch, type Findings, type Lookup } from '../research.js';
 import { timestamp } from '../util.js';
+import { preserveSource, sourceFile } from '../citations.js';
 
 export interface ResearchNet {
   fetch?: Fetch;
@@ -129,7 +130,10 @@ export class Research {
       for (const f of out.facts) {
         // Only words that are really in the file.
         if (!quoteInText(text, f.quote)) continue;
-        evidence.push({ id: researchId('ev', `${source.id} ${f.quote}`), claim: f.claim, quote: f.quote, source: source.id, check: 'found', topic: f.topic, as_of: '', jurisdiction: '', status: 'new' });
+        const passage = text.replace(/\r\n/g,'\n'), quote = f.quote.replace(/\r\n/g,'\n'), start = passage.indexOf(quote);
+        const citation = start < 0 || passage.indexOf(quote,start + 1) >= 0 ? undefined : preserveSource(this.store.dir,
+          { kind: 'material', key: source.id,file: sourceFile('material',source.id),title: source.title,passage },start,start + quote.length);
+        evidence.push({ id: researchId('ev', `${source.id} ${f.quote}`), claim: f.claim, quote: f.quote, source: source.id, check: 'found', topic: f.topic, as_of: '', jurisdiction: '', status: 'new', ...(citation ? { citation } : {}) });
       }
       for (const q of out.questions) gaps.push({ id: researchId('gap', q.question), question: q.question, why: q.why || `From your material: ${source.file}`, kind: 'uncovered', evidence: [], status: 'open' });
     }

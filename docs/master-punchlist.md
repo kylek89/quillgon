@@ -24,13 +24,13 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 - [x] QG-EP-005. Pin approved text and placement to immutable revisions and preserve original/import/copy identity through edits, renames, archive, and restore.
 - [x] QG-EP-004. Snapshot and restore books and series with checksums, retention, diagnostics, and crash recovery. Repair a historical citation while keeping the later draft.
 - [x] QG-EP-006. Persist runs, individual calls, partial progress and retry state. Recover after restart and announce completion across views.
-- [ ] QG-EP-007. Configure device credentials, provider profiles, probes and task-specific routes, with bounded fallback and portable book references.
+- [x] QG-EP-007. Configure device credentials, provider profiles, probes and task-specific routes, with bounded fallback and portable book references.
 
 ## D. Director, sources, and edits
 
 - [ ] QG-EP-008. Add book-wide Director Chat with persistent drafts, attachments, exact targeting, and schema-validated actions. Reopen and blend older planning choices.
 - [ ] QG-EP-009. Cite file revisions and exact spans throughout chat, reports, and call details. Reopen the assessed text after edits or moves.
-- [ ] QG-EP-010. Review and atomically apply independent groups, reject stale bases, preserve concurrent author edits, and recover interrupted writes.
+- [x] QG-EP-010. Review and atomically apply independent groups, reject stale bases, preserve concurrent author edits, and recover interrupted writes.
 - [ ] QG-EP-011. Search passages, aliases, settings, commands, reports and history. Restore filters, focus, chart point, and composer on Back.
 - [ ] QG-EP-012. Import and retain original sources, extract searchable text, link subjects, and manage temporary chat pins independently of book attachments.
 - [ ] QG-EP-013. Accept an exact scene with its entering state, viewpoint, position, and evidence. Keep exploratory scenes provisional until confirmed.
@@ -75,6 +75,10 @@ The fork develops on `fork/implementation` and promotes verified commits to `sta
 GitHub confirmed `stable` as the fork's default branch. The six-commit integration at `f8f93e2` was promoted after [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46222193806) passed.
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
+
+- Grouped edit review reached stable after [Windows and Linux](https://github.com/kylek89/quillgon/actions/runs/46226982134) passed the test and browser jobs.
+
+- The device connection release passed [all four Linux and Windows jobs](https://github.com/kylek89/quillgon/actions/runs/46226601248) and reached stable.
 
 - Batch D, grouped edit review. Docker passed 340 offline tests, both type checks, zero-warning lint, the scale check and all three browser workflows. Chromium saved a passage proposal, accepted its group and reopened the recorded reason. After a forced process kill between writes, reopening finished both scenes together. Editing the second scene during the outage instead restored the first and preserved the author's change. A separately restored book retained accepted and rejected groups and the exact prior passage.
 

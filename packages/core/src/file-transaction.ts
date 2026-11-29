@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { canonical, sha } from './util.js';
 
-const relative = z.string().max(500).regex(/^(?:(?:book|structure|timeline|facts|locations)\.yaml|scenes\/[a-z0-9-]+\/(?:card\.yaml|prose\.md|identity\.json)|characters\/[a-z0-9-]+\/(?:bio\.md|voice\.md|development\.yaml|state\.yaml)|(?:edition|canon|operations)\/(?:[a-zA-Z0-9-]+\/)*[a-zA-Z0-9-]+\.(?:json|yaml))$/);
+const relative = z.string().max(500).regex(/^(?:(?:book|structure|timeline|facts|locations)\.yaml|scenes\/[a-z0-9-]+\/(?:card\.yaml|prose\.md|identity\.json)|characters\/[a-z0-9-]+\/(?:bio\.md|voice\.md|development\.yaml|state\.yaml)|research\/(?:library\.yaml|uploads\/[a-z0-9-]+\.(?:md|txt))|(?:edition|canon|operations|sources)\/(?:[a-zA-Z0-9-]+\/)*[a-zA-Z0-9-]+\.(?:json|yaml))$/);
 const change = z.object({ file: relative, before: z.string().nullable(), after: z.string().nullable() });
 export type FileChange = z.infer<typeof change>;
 const batch = z.object({ id: z.uuid(), files: z.array(change).min(1) });
@@ -23,7 +23,7 @@ function localFile(dir: string, rel: string) {
 export const currentFile = (dir: string, rel: string) => {
   const file = localFile(dir, rel); return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
 };
-export function atomicText(file: string, text: string) {
+export function atomicText(file: string, text: string | Uint8Array) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = path.join(path.dirname(file), '.' + randomUUID() + '.tmp');
   try {

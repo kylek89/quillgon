@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { TraitValues } from '../character-fields.js';
+import { PassageCitation } from '../source-fields.js';
 
 /**
  * Every file in a manuscript repo is validated by one of these schemas.
@@ -839,6 +840,7 @@ export type ResearchSource = z.infer<typeof ResearchSource>;
  * against the page itself (or the uploaded file): "found" means the words are really there.
  */
 export const Evidence = z.object({
+  citation: PassageCitation.optional(),
   id: Id,
   /** The fact in plain words. */
   claim: z.string().min(1),

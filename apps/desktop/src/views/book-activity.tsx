@@ -3,12 +3,15 @@ import { Button, Field } from '../components/ui';
 import { get, post, subscribe } from '../lib/api';
 import { useApp } from '../lib/app';
 import type { Job } from '../lib/types';
+import type { PassageCitation } from '@quillgon/core';
+import { SavedSource } from '../components/saved-source';
 
 interface Run extends Job {
   book: string; started: number; updated: number; calls: number; completed?: number; total?: number;
   resumable: boolean; dismissed?: boolean; requested?: string;
 }
 interface Call {
+  citation?: PassageCitation;
   profile?: string; task?: string; fallback?: boolean;
   seq: number; agent: string; provider: string; model: string; started: number; finished?: number;
   requestHash: string; inputTokens?: number; outputTokens?: number; error?: string; request?: unknown;
@@ -68,6 +71,7 @@ export function BookActivity({ id }: { id?: string }) {
         {' · ' + c.provider + ' / ' + c.model}{c.error && ' · failed'}</li>)}</ul> : <p>No model calls recorded.</p>}
       {call && <section className="stack" aria-label="Call receipt"><h4>Call {call.seq} · {call.agent}</h4><p>{call.provider} / {call.model}{call.inputTokens !== undefined && ' · ' + call.inputTokens + ' input tokens · ' + call.outputTokens + ' output tokens'}</p>
         {call.profile && <p>{call.fallback ? 'Fallback connection' : 'Primary connection'} · {call.profile} · {call.task}</p>}
+        {call.citation && <SavedSource key={call.seq} citation={call.citation} label="Read recorded call context" />}
         {call.error && <p>{call.error}</p>}<details><summary>Exact request</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(call.request, null, 2)}</pre></details></section>}
     </section> : <>
       <Field label="Show runs"><select className="select" value={filter} onChange={e => setFilter(e.target.value)}>

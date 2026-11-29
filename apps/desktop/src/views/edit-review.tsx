@@ -3,6 +3,7 @@ import type { editSource, inspectEdit, listEdits } from '@quillgon/core';
 import { Button, Field } from '../components/ui';
 import { useApp } from '../lib/app';
 import { get, post } from '../lib/api';
+import { SavedSource } from '../components/saved-source';
 
 type Source = ReturnType<typeof editSource>;
 type Proposal = ReturnType<typeof inspectEdit>;
@@ -81,6 +82,7 @@ export function EditReview({ id }: { id?: string }) {
       {proposal.groups.map(g => <section key={g.id} className="card stack" aria-label={g.title}><h3>{g.title}</h3>
         {g.changes.map((c,i) => <div key={i} className="stack"><strong>{c.scene} · characters {c.start}–{c.end}</strong>
           <details><summary>Source revision</summary><p className="mono" style={{ overflowWrap: 'anywhere' }}>{c.file} · {c.revision}</p></details>
+          <SavedSource citation={{ kind: 'scene',key: c.scene,file: c.file,revision: c.revision,storage: 'draft',start: c.start,end: c.end }} />
           <div><b>Original · {c.removedWords} words</b><p style={{ whiteSpace: 'pre-wrap' }}>{c.original || 'Insertion point'}</p></div>
           <div><b>Proposed · {c.addedWords} words</b><p style={{ whiteSpace: 'pre-wrap' }}>{c.replacement || 'Remove selected text'}</p></div>{c.reason && <p>{c.reason}</p>}</div>)}
         {g.dependencies.length > 0 && <details><summary>Related scenes</summary><ul>{g.dependencies.map(d => <li key={d.scene+d.reason}>{d.scene} · {d.reason}</li>)}</ul></details>}

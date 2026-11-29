@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { watch, type FSWatcher } from 'chokidar';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,6 +40,7 @@ import { registerHistoryRoutes } from './history-routes.js';
 import { Activity, journalFor, registerActivityRoutes, type JobOptions, type JobWork } from './activity.js';
 import { registerProviderRoutes } from './providers.js';
 import { registerEditRoutes } from './edit-review.js';
+import { registerSourceRoutes } from './sources.js';
 
 const bookHome = () => process.env.QUILLGON_BOOK_HOME || os.homedir();
 const recentFile = () => path.join(bookHome(), '.quillgon', 'recent.json');
@@ -70,7 +72,7 @@ export class NovelServer {
   private routes: { method: string; pattern: RegExp; keys: string[]; handler: Handler; open: boolean }[] = [];
   private clients = new Set<http.ServerResponse>();
   readonly activity = new Activity();
-  private watcher: fs.FSWatcher | null = null;
+  private watcher: FSWatcher | null = null;
   private quietUntil = 0;
   private reloadTimer: NodeJS.Timeout | null = null;
   /** Jobs run one at a time: they share one store, one index and one git repo. */
@@ -98,7 +100,7 @@ export class NovelServer {
   }
 
   close() {
-    this.watcher?.close();
+    this.stopWatching();
     for (const c of this.clients) c.end();
     this.engine?.store.close();
     this.http.close();
@@ -122,8 +124,7 @@ export class NovelServer {
       throw error;
     }
     const engine = new Engine(store, createSuite(store));
-    this.watcher?.close();
-    this.watcher = null;
+    this.stopWatching();
     this.engine?.store.close();
     this.engine = engine;
     store.on((e) => {
@@ -142,24 +143,30 @@ export class NovelServer {
 
   unloadBook() {
     this.assertIdle('close the book');
-    this.watcher?.close();
-    this.watcher = null;
+    this.stopWatching();
     this.engine?.store.close();
     this.engine = null;
     this.broadcast('reloaded', { opened: null });
   }
 
   private watch(dir: string) {
-    try {
-      this.watcher = fs.watch(dir, { recursive: true }, (_ev, file) => {
-        if (!file || /^(\.engine|\.git|reports|audio|runs)[\\/]?/.test(String(file))) return;
-        if (Date.now() < this.quietUntil) return;
-        if (this.reloadTimer) clearTimeout(this.reloadTimer);
-        this.reloadTimer = setTimeout(() => this.externalReload(String(file)), 300);
-      });
-    } catch {
-      // Recursive watch unsupported: external edits show up on next reload.
-    }
+    // Editors and grouped decisions replace files atomically. Keep watching the pathname
+    // after its original inode disappears, including on Docker's Linux filesystem.
+    const watcher = watch(dir,{ ignoreInitial: true,followSymlinks: false,
+      ignored: file => /^(?:\.engine|\.git|reports|audio|runs|export)(?:[\\/]|$)|^sources[\\/](?:objects|revisions)(?:[\\/]|$)/.test(path.relative(dir,file)) });
+    this.watcher = watcher;
+    watcher.on('all',(_event,file) => {
+      if (this.watcher !== watcher) return;
+      if (this.reloadTimer) clearTimeout(this.reloadTimer);
+      this.reloadTimer = setTimeout(() => this.externalReload(path.relative(dir,file)), Math.max(300,this.quietUntil-Date.now()+50));
+    });
+    watcher.on('error',() => this.broadcast('watch-error',{ message: 'The book folder could not be monitored for external edits.' }));
+  }
+
+  private stopWatching() {
+    if (this.reloadTimer) clearTimeout(this.reloadTimer);
+    this.pendingReload = null;
+    void this.watcher?.close(); this.watcher = null;
   }
 
   /** Never swap the project out from under a running job: wait for the queue to drain. */
@@ -329,6 +336,7 @@ export class NovelServer {
     registerActivityRoutes(r, bookHome);
     registerProviderRoutes(r);
     registerEditRoutes(r);
+    registerSourceRoutes(r);
     registerChronologyRoutes(r);
     registerVersionRoutes(r);
     registerArchiveRoutes(r, bookHome);
