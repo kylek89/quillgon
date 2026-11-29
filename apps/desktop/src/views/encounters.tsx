@@ -115,7 +115,7 @@ function EncounterWorkspace({ project }: { project: Snapshot }) {
           <option value="">Choose a scene</option>
           {coverage.cards.map(c => <option key={c.id} value={c.id}>{c.id} · {c.title || 'Untitled'}{coverage.unplaced.includes(c.id) && ' · Unplaced'}</option>)}
         </select></Field>
-        {selected && <ScenePlan key={selected.id + selected.base} card={selected} project={project} onSave={() => saved('Scene plan saved.')} />}
+        {selected && <ScenePlan key={selected.id + selected.base} card={selected} project={project} onSave={saved} />}
       </section>}
     </>}
   </div>;
@@ -162,7 +162,7 @@ function GoalFields({ cast, goals, change }: { cast: { id: string; name: string 
   </fieldset>;
 }
 
-function ScenePlan({ card, project, onSave }: { card: EncounterCoverage['cards'][number]; project: Snapshot; onSave: () => Promise<void> }) {
+function ScenePlan({ card, project, onSave }: { card: EncounterCoverage['cards'][number]; project: Snapshot; onSave: (notice: string) => Promise<void> }) {
   const { go } = useApp();
   const [plan, setPlan] = useState<EncounterPlan>(card.plan ?? { purpose: '', goals: [], reason: '' });
   const [draft, setDraft] = useState<Draft>(null);
@@ -176,7 +176,7 @@ function ScenePlan({ card, project, onSave }: { card: EncounterCoverage['cards']
   }
   const url = '/encounters/scenes/' + card.id;
   async function save(next: EncounterPlan | null) {
-    await put(url, { base: card.base, plan: next }); await onSave();
+    await put(url, { base: card.base, plan: next }); await onSave('Scene plan saved.');
   }
   return <fieldset className="stack" disabled={busy}><legend>{card.title || card.id}</legend>
     <Field label="Intended relationship or plot change"><textarea className="textarea" value={plan.purpose} maxLength={2000} onChange={e => setPlan({ ...plan, purpose: e.target.value })} /></Field>
@@ -197,7 +197,7 @@ function ScenePlan({ card, project, onSave }: { card: EncounterCoverage['cards']
       {draft.observation && !draft.current && <p>This observation belongs to an earlier draft or plan.</p>}
       {draft.approval && <div><Button onClick={() => act(async () => {
         await post('/edition/scenes/' + card.id + '/approve', { revision: draft.approval });
-        await onSave(); setNotice('This exact passage is in the approved manuscript.');
+        await onSave('This exact passage is in the approved manuscript.');
       })}>Approve this passage</Button></div>}
       <div><Button disabled={!observation.trim()} onClick={() => act(async () => {
         await put(url + '/review', { basis: draft.basis, observation }); setDraft({ ...draft, current: true, observation }); setNotice('Draft review saved.');

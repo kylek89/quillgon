@@ -7,12 +7,15 @@ import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
   AgentName,
+  GuideSettings,
+  isLifeBook,
   analyseImpact,
   Engine,
   GraphStore,
   initProject,
   paths,
   checkStyle,
+  styleCheckOptions,
   fingerprint,
   obligationIssues,
   readEdits,
@@ -74,6 +77,11 @@ export class HttpError extends Error {
 const bookHome = () => process.env.QUILLGON_BOOK_HOME || os.homedir();
 const recentFile = () => path.join(bookHome(), '.quillgon', 'recent.json');
 const MAX_BODY = 20 * 1024 * 1024;
+
+/** Only these fields of a request body, and only when they were sent. */
+function pick<K extends string>(body: Record<string, unknown>, keys: K[]): Partial<Record<K, never>> {
+  return Object.fromEntries(keys.filter((k) => body[k] !== undefined).map((k) => [k, body[k]])) as Partial<Record<K, never>>;
+}
 const TOKEN_HEADER = 'x-quillgon-token';
 const LOOPBACK_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 const EXPORT_FORMATS = new Set(['md', 'docx', 'epub']);
@@ -107,6 +115,8 @@ export class NovelServer {
   /** Jobs run one at a time: they share one store, one index and one git repo. */
   private queue: Promise<unknown> = Promise.resolve();
   private active = 0;
+  /** Stops the research run in progress (one at a time; runs queue like every store job). */
+  researchStop: AbortController | null = null;
   /** An external edit that arrived while a job was running; reloaded when the queue drains. */
   private pendingReload: string | null = null;
   readonly http: http.Server;
@@ -369,7 +379,8 @@ export class NovelServer {
       '/api/init',
       async ({ body, server }) => {
         const dir = path.resolve(expandHome(body.dir));
-        const kind = ['novel', 'life-story', 'memoir'].includes(body.kind) ? body.kind : 'novel';
+        const kind = ['novel', 'life-story', 'memoir', 'guide'].includes(body.kind) ? body.kind : 'novel';
+        const g = body.guide && typeof body.guide === 'object' ? body.guide : {};
         const store = await initProject(dir, {
           title: body.title,
           genre: body.genre,
@@ -383,6 +394,7 @@ export class NovelServer {
             ...(body.audience === 'family' || body.audience === 'public' ? { audience: body.audience } : {}),
             ...(typeof body.born === 'string' ? { born: body.born } : {}),
           },
+          ...(kind === 'guide' ? { guide: GuideSettings.partial().parse(pick(g, ['preset', 'reader', 'promise', 'method', 'jurisdiction', 'as_of'])) } : {}),
         });
         store.close();
         server.open(dir);
@@ -509,6 +521,12 @@ export class NovelServer {
       await engine.store.commit(`Answer a note on ${params.id}`);
       return note;
     });
+    r('PUT', '/api/guide/settings', async ({ engine, body }) => {
+      const guide = { ...engine.store.project.book.guide, ...GuideSettings.partial().parse(pick(body.guide ?? {}, ['preset', 'reader', 'promise', 'method', 'jurisdiction', 'as_of', 'shape'])) };
+      engine.store.updateBook({ guide });
+      await engine.store.commit('Edit guide settings');
+      return engine.store.project.book.guide;
+    });
     r('PUT', '/api/life/settings', async ({ engine, body }) => {
       const life = engine.store.project.book.life;
       engine.store.updateBook({ life: { ...life, ...body.life, narrator: life.narrator } });
@@ -533,6 +551,51 @@ export class NovelServer {
       return out;
     });
     r('DELETE', '/api/timeline/events/:id', async ({ engine, params }) => (lb(engine).deleteEvent(params.id), await engine.store.commit(`Timeline: remove ${params.id}`), { ok: true }));
+
+    // ---------------------------------------------------------------- research (any book)
+    const researchView = (e: Engine) => ({
+      library: e.store.project.research,
+      runs: e.store.listResearchRuns().slice(0, 12).map((x) => ({ id: x.id, brief: x.brief, depth: x.depth, started: x.started, ended: x.ended, status: x.status, searches: x.searches, cost_usd: x.cost_usd, found: x.found })),
+      can: e.research.canSearch(),
+      estimate: { quick: e.research.estimate('quick'), deep: e.research.estimate('deep') },
+    });
+    r('GET', '/api/research', ({ engine }) => researchView(engine));
+    r('GET', '/api/research/runs/:id', ({ engine, params }) => engine.store.readResearchRun(params.id) ?? { id: params.id, missing: true });
+    r('POST', '/api/research/run', ({ engine, body, server }) => {
+      const depth = body.depth === 'deep' ? 'deep' : 'quick';
+      const stop = new AbortController();
+      server.researchStop = stop;
+      return server.job('research', (progress) =>
+        engine.research.run({ brief: typeof body.brief === 'string' ? body.brief : undefined, depth, signal: stop.signal, progress: (line) => progress('Researching', line) }).finally(() => {
+          if (server.researchStop === stop) server.researchStop = null;
+        }),
+      );
+    });
+    r('POST', '/api/research/stop', ({ server }) => (server.researchStop?.abort(), { ok: true }));
+    r('POST', '/api/research/material', ({ engine, body, server }) => {
+      const file = String(body.file ?? '');
+      const text = String(body.text ?? '');
+      if (!text.trim()) throw new HttpError(400, 'The file is empty');
+      return server.job('material', (progress) => (progress('Reading your material', file), engine.research.addMaterial(file, text)));
+    });
+    r('DELETE', '/api/research/material/:file', async ({ engine, params }) => (engine.research.removeMaterial(params.file), await engine.store.commit(`Research: remove ${params.file}`), researchView(engine)));
+    r('PUT', '/api/research/evidence/:id', async ({ engine, params, body }) => {
+      engine.research.setEvidence(params.id, pick(body, ['status', 'as_of', 'jurisdiction', 'claim']));
+      await engine.store.commit('Research: evidence');
+      return researchView(engine);
+    });
+    r('PUT', '/api/research/comps/:id', async ({ engine, params, body }) => {
+      engine.research.setComp(params.id, pick(body, ['status', 'difference', 'shelf']));
+      await engine.store.commit('Research: the shelf');
+      return researchView(engine);
+    });
+    r('PUT', '/api/research/gaps/:id', async ({ engine, params, body }) => {
+      if (!['open', 'queued', 'covered', 'dismissed'].includes(body.status)) throw new HttpError(400, 'status must be open, queued, covered or dismissed');
+      engine.research.setGap(params.id, body.status);
+      await engine.store.commit(body.status === 'queued' ? 'Research: ask in the next session' : 'Research: questions');
+      return researchView(engine);
+    });
+    r('PUT', '/api/research/positioning', async ({ engine, body }) => (engine.research.setPositioning(String(body.text ?? '')), await engine.store.commit('Research: positioning'), researchView(engine)));
 
     r('PUT', '/api/questions', async ({ engine, body }) => (engine.store.saveQuestions({ questions: body.questions }), await engine.store.commit('Edit questions'), engine.store.project.questions));
     r('PUT', '/api/notebook', async ({ engine, body }) => (engine.store.saveNotebook({ ...engine.store.project.notebook, ...body.notebook }), await engine.store.commit('Edit the ghostwriter’s notebook'), engine.store.project.notebook));
@@ -570,7 +633,19 @@ export class NovelServer {
     r('POST', '/api/scenes/:id/mark-in-sync', ({ engine, params }) => (engine.store.markInSync(params.id), sceneDetail(engine.store, params.id)));
     r('POST', '/api/scenes/:id/write', ({ engine, params, server }) => server.job('write', (progress) => engine.pipeline.writeScene(params.id, { progress }).then((r) => ({ words: r.words, contradictions: r.extraction.contradictions, style: r.style }))));
     r('POST', '/api/scenes/:id/regenerate', ({ engine, params, body, server }) => server.job('regenerate', () => engine.pipeline.regenerate(params.id, body.mode === 'fresh' ? 'fresh' : 'minimal', body.change)));
-    r('POST', '/api/scenes/:id/accept-prose', ({ engine, params, body, server }) => server.job('accept-prose', () => engine.pipeline.acceptProse(params.id, String(body.body)).then((ex) => ({ contradictions: ex.contradictions }))));
+    r('POST', '/api/scenes/:id/accept-prose', ({ engine, params, body, server }) =>
+      server.job('accept-prose', async () => {
+        // A true book's facts live in its stories, not in an extractor's reading of the prose.
+        if (isLifeBook(engine.store.project.book)) {
+          engine.store.saveProse(params.id, String(body.body), 'generated');
+          engine.store.markInSync(params.id);
+          await engine.store.commit(`Clean up ${params.id}`);
+          return { contradictions: [] };
+        }
+        const ex = await engine.pipeline.acceptProse(params.id, String(body.body));
+        return { contradictions: ex.contradictions };
+      }),
+    );
     r('POST', '/api/scenes/:id/reconcile', ({ engine, params, server }) =>
       server.job('reconcile', async () => {
         const r = await engine.pipeline.reconcileProseEdit(params.id);
@@ -584,10 +659,12 @@ export class NovelServer {
     });
     r('POST', '/api/scenes/:id/style', ({ engine, params, server }) =>
       server.job('style', async (progress) => {
-        const { runStylePasses } = await import('@quillgon/core');
+        const { runStylePasses, truthGuard } = await import('@quillgon/core');
         const s = engine.store.scene(params.id);
         if (!s.prose) throw new Error('no prose yet');
-        const out = await runStylePasses(engine.store, engine.agents, params.id, s.prose.body, progress);
+        const p = engine.store.project;
+        // A true book's cleanup may only cut or reword what the author said.
+        const out = await runStylePasses(engine.store, engine.agents, params.id, s.prose.body, progress, isLifeBook(p.book) ? { voice: false, truth: truthGuard(p, s.card.stories ?? []) } : {});
         return { before: s.prose.body, after: out.prose, report: out.report };
       }),
     );
@@ -660,7 +737,12 @@ export class NovelServer {
     });
     r('PUT', '/api/intent', async ({ engine, body }) => (engine.store.saveIntent({ ...engine.store.project.intent, ...body.intent }), await engine.store.commit('Edit intent'), { ok: true }));
     r('PUT', '/api/book', async ({ engine, body }) => (engine.store.saveBook({ ...engine.store.book, ...body.book }), await engine.store.commit('Edit book settings'), { ok: true }));
-    r('PUT', '/api/style', async ({ engine, body }) => (engine.store.saveStyle(body), await engine.store.commit('Edit style'), { ok: true }));
+    r('PUT', '/api/style', async ({ engine, body }) => {
+      engine.store.saveStyle(body);
+      if (typeof body.humaniser === 'string') engine.store.saveHumaniser(body.humaniser);
+      await engine.store.commit('Edit style');
+      return { ok: true };
+    });
     r('POST', '/api/commit', async ({ engine, body }) => ({ hash: await engine.store.commit(body.message || 'Checkpoint') }));
 
     // --- impact & ripples
@@ -775,7 +857,7 @@ export class NovelServer {
     });
     r('POST', '/api/style/check', ({ engine, body }) => {
       const p = engine.store.project;
-      return checkStyle(String(body.text ?? ''), p.style.sheet, { book: p.book, banned: p.style.banned });
+      return checkStyle(String(body.text ?? ''), p.style.sheet, styleCheckOptions(p));
     });
     r('POST', '/api/style/check-all', ({ engine }) => runStyleCheck(engine.store));
     r('POST', '/api/style/fingerprint', ({ engine, body }) => {

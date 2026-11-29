@@ -57,7 +57,23 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 
 ## Batch verification log
 
+### Upstream decisions and branch maintenance
+
+| Upstream commit | Fork decision |
+| --- | --- |
+| `c2a714d` | Adopt guide books, the research library, and its source-backed checks. These supply an existing home for the source workflow in batch D. |
+| `977f528` | Adopt the Research view, book-local material, and the guide workflow. Keep the erotic planner restricted to adult novels. |
+| `c17954e` | Adopt guide initialization and its CLI and user documentation. |
+| `99359e5` | Adopt the writing-habit checks and guarded revisions. When assessing a scene, include the active speakers' example lines among the author's allowed usages. |
+| `3e900f2` | Adopt book-specific house rules and the updated drafting and revision prompts. |
+| `248cb74` | Adopt the settings, editor findings, reports and guide browser regression. Run the guide in isolated temporary book storage. |
+| `2f6fd0b` | Reimplement all four fixes against the current desktop. Preserve the last loaded book on transient failures, finish expired jobs, show setup and payoff card differences, and draw direct impacts at the center of the graph. |
+
+The fork develops on `fork/implementation` and promotes verified commits to `stable`. The `upstream` remote tracks the original project. Fetch it, inspect changes against the last integrated upstream commit, record adoption decisions here, and integrate them on the implementation branch. After the Docker regressions and Windows and Linux CI pass, fast-forward `stable` to the verified commit.
+
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
+
+- Batch A, upstream integration. Docker passed 322 offline tests (one live test skipped), both type checks, zero-warning lint and the 96-scene scale check. Chromium completed the novel, life-story and guide workflows. The guide flow checked a sourced lesson, a missing example, a numerical discrepancy and an author-initiated prose cleanup.
 
 - Life-story regression. Chromium returned a scrolling result that React attempted to invoke as an effect cleanup after the first interview answer. The corrected effect passed the full Docker life-story flow, including speaker capture, dictation, chapter sign-off, publication and reopenable project files. The browser CI job now also runs this workflow.
 

@@ -241,6 +241,8 @@ try {
   await dossier.getByText('Leaving · Long, careful replies.', { exact: true }).waitFor();
   step('character dossier: saved physical and psychological traits, changed dialogue rhythm at one scene, and reopened both sides of the change');
 } catch (e) {
+  console.error('Visible alerts:', await page.getByRole('alert').allTextContents());
+  console.error('Visible status:', await page.getByRole('status').allTextContents());
   await page.screenshot({ path: path.join(os.tmpdir(), 'e2e-failure.png') });
   if (errors.length) console.error('Page errors:\n' + errors.join('\n'));
   console.error(`✗ ${(e as Error).message}\n  screenshot: ${path.join(os.tmpdir(), 'e2e-failure.png')}`);

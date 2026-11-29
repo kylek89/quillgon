@@ -26,6 +26,7 @@ import {
   Thread,
   costSummary,
   checkStyle,
+  styleCheckOptions,
   fingerprint,
   obligationIssues,
   readEdits,
@@ -131,11 +132,13 @@ const commands: Record<string, { help: string; run: () => Promise<void> | void }
   },
 
   init: {
-    help: 'init <dir> [--title T] [--words 12000] [--offline | --codex] [--life | --memoir] [--about "Name"] [--born 1948]   Create a new book (OpenAI API by default); --life or --memoir for a true story, --about for someone else\'s life',
+    help: 'init <dir> [--title T] [--words 12000] [--offline | --codex] [--life | --memoir] [--about "Name"] [--born 1948]   Create a new book (OpenAI API by default); --life or --memoir for a true story, --about for someone else\'s life\n        init <dir> --guide [--preset coaching|finance|self-help] [--reader "…"] [--promise "…"] [--where UK] [--about "Your name"]   A guide that teaches what you know',
     async run() {
       const dir = args[0] ?? (await ask('Folder for the new book:', 'my-book'));
       const title = (flags.title as string) ?? (await ask('Title:', path.basename(dir)));
-      const kind = flags.memoir ? 'memoir' : flags.life ? 'life-story' : 'novel';
+      const kind = flags.guide ? 'guide' : flags.memoir ? 'memoir' : flags.life ? 'life-story' : 'novel';
+      const text = (k: string) => (typeof flags[k] === 'string' ? (flags[k] as string) : undefined);
+      const preset = ['coaching', 'finance', 'self-help', 'general'].includes(text('preset') ?? '') ? (text('preset') as 'coaching' | 'finance' | 'self-help' | 'general') : undefined;
       const store = await initProject(dir, {
         title,
         target_words: Number(flags.words) || undefined,
@@ -144,9 +147,11 @@ const commands: Record<string, { help: string; run: () => Promise<void> | void }
         kind,
         subject_name: typeof flags.about === 'string' ? flags.about : undefined,
         life: typeof flags.born === 'string' ? { born: flags.born } : {},
+        ...(kind === 'guide' ? { guide: { ...(preset ? { preset } : {}), reader: text('reader') ?? '', promise: text('promise') ?? '', jurisdiction: text('where') ?? '' } } : {}),
       });
       say(green(`Created ${store.dir}`));
       if (kind === 'novel') say(`Next: ${cyan(`quillgon spark --dir ${dir}`)} to develop an idea, or ${cyan(`quillgon intent --dir ${dir}`)} if you have a premise.`);
+      else if (kind === 'guide') say(`Next: ${cyan(`quillgon research --dir ${dir}`)} to see what is already on your shelf, then ${cyan(`quillgon session --dir ${dir}`)} for your first interview.`);
       else say(`Next: ${cyan(`quillgon session --dir ${dir}`)} to start the first interview with your ghostwriter.`);
       store.close();
     },
@@ -272,6 +277,42 @@ const commands: Record<string, { help: string; run: () => Promise<void> | void }
     },
   },
 
+  research: {
+    help: 'research ["what to look into"] [--deep]   Find the books on your shelf, reader questions and sourced facts\n        research add <file.md|.txt>   Read your own material (notes, talks, course pages)\n        research show                 What research has found',
+    async run() {
+      const e = openEngine();
+      const R = e.research;
+      const lib = () => e.store.project.research;
+      if (args[0] === 'add') {
+        const file = args[1];
+        if (!file) throw new Error('usage: quillgon research add <file.md|.txt>');
+        const name = path.basename(file).toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-+/, '');
+        const r = await R.addMaterial(/\.(md|txt)$/.test(name) ? name : `${name}.txt`, fs.readFileSync(file, 'utf8'));
+        return void say(green(`✓ Read ${name}: ${r.evidence} facts quoted from it, ${r.gaps} questions for you`));
+      }
+      if (args[0] === 'show') {
+        const l = lib();
+        if (l.positioning) say(`${bold('Where the book sits')}\n  ${l.positioning}`);
+        say(bold(`\nThe shelf (${l.comps.length})`));
+        for (const c of l.comps.filter((x) => x.status !== 'dismissed')) say(`  ${c.title}${c.authors.length ? dim(` · ${c.authors.join(', ')}`) : ''}${c.year ? dim(` (${c.year})`) : ''}${c.promise ? `\n    ${dim(c.promise)}` : ''}`);
+        say(bold(`\nEvidence (${l.evidence.length})`));
+        for (const x of l.evidence.filter((v) => v.status !== 'dismissed')) say(`  ${x.check === 'found' ? green('✓') : yellow('?')} ${x.claim}${dim(`  ${l.sources.find((s) => s.id === x.source)?.url || l.sources.find((s) => s.id === x.source)?.file || ''}`)}`);
+        say(bold(`\nQuestions for you (${l.gaps.filter((g) => g.status === 'open').length} open)`));
+        for (const g of l.gaps.filter((v) => v.status === 'open')) say(`  · ${g.question}`);
+        return;
+      }
+      const depth = flags.deep ? 'deep' : 'quick';
+      const can = R.canSearch();
+      if (!can.ok) say(yellow(can.reason));
+      const est = R.estimate(depth);
+      if (can.ok && !yes && !(await confirm(`Run ${depth} research with ${est.model}? About ${est.searches} searches${est.subscription ? ' on your subscription' : `, roughly $${est.cost_usd}`}.`, true))) return;
+      const run = await R.run({ brief: args.join(' ') || undefined, depth, progress: (l) => say(dim(`  · ${l}`)) });
+      say(bold(`\nResearch ${run.status}: ${run.found.comps} books, ${run.found.evidence} facts, ${run.found.gaps} questions${run.cost_usd ? `, $${run.cost_usd}` : ''}`));
+      if (run.error) say(yellow(`  ${run.error}`));
+      say(dim('  quillgon research show'));
+    },
+  },
+
   session: {
     help: 'session [--minutes 30] [--speaker Name]   Life stories: an interview with your ghostwriter. Commands: /move, /forget, /off <answer>, /hard, /undo, /end',
     async run() {
@@ -348,7 +389,7 @@ const commands: Record<string, { help: string; run: () => Promise<void> | void }
         for (const id of flags.scene ? [flags.scene as string] : sceneOrder(p)) {
           const prose = p.scenes.get(id)?.prose?.body;
           if (!prose) continue;
-          const r = checkStyle(prose, p.style.sheet, { book: p.book, banned: p.style.banned });
+          const r = checkStyle(prose, p.style.sheet, styleCheckOptions(p));
           enforced += r.enforced;
           say(`${id.padEnd(5)} ${r.enforced ? red(`${r.enforced} enforced`) : green('clean')}  ${dim(`${r.guided} guided · ${r.stats.sentence_mean} words/sentence`)}`);
           if (flags.scene || flags.verbose) for (const v of r.violations.slice(0, 40)) say(`    ${v.kind === 'enforced' ? red('●') : yellow('○')} ${v.message}${v.text ? dim(`  “${v.text.slice(0, 50)}”`) : ''}`);
@@ -597,7 +638,7 @@ const commands: Record<string, { help: string; run: () => Promise<void> | void }
   },
 
   voice: {
-    help: 'voice   Repetition, overused openers, indistinguishable voices, banned patterns',
+    help: 'voice   Repetition, overused openers, indistinguishable voices, banned patterns, AI writing habits per chapter',
     run() {
       const e = openEngine();
       const r = e.voice();
@@ -605,6 +646,10 @@ const commands: Record<string, { help: string; run: () => Promise<void> | void }
       for (const x of r.overused_openers) say(`  opener "${x.opener}…" ×${x.count}`);
       for (const x of r.similar_voices) say(yellow(`  ${x.a} and ${x.b} sound alike (${x.similarity})`));
       for (const x of r.banned) say(red(`  ${x.scene}:${x.line} ${x.label} "${x.match}"`));
+      say(bold(`\nAI writing habits: ${r.ai_habits.score} per 1,000 words`));
+      for (const c of r.ai_habits.chapters) say(`  ${c.title || c.id}: ${c.score} ${dim(`(${c.strong} strong)`)}`);
+      for (const t of r.ai_habits.top.slice(0, 6)) say(dim(`  ${t.rule} ×${t.count}  "${t.example}"`));
+      for (const x of r.ai_habits.rhythm) say(yellow(`  ${x}`));
       say(`${r.warnings} warning(s)`);
     },
   },
@@ -695,7 +740,7 @@ const commands: Record<string, { help: string; run: () => Promise<void> | void }
       });
       const s = run.summary;
       say(bold(`\nEval ${run.id}: ${s.books} of ${run.books.length} books, $${s.cost_usd}`));
-      say(`  slop/1k ${s.mean.slop_per_1k}  style/1k ${s.mean.style_per_1k}  continuity ${s.mean.continuity_errors}  tells ${s.mean.shape_findings}`);
+      say(`  slop/1k ${s.mean.slop_per_1k}  AI habits/1k ${s.mean.ai_habits_per_1k}  style/1k ${s.mean.style_per_1k}  continuity ${s.mean.continuity_errors}  plan tells ${s.mean.shape_findings}`);
       say(`  twists guessed ${s.mean.twist_guess_rate ?? '—'}  engagement ${s.mean.engagement ?? '—'}  shared names ${s.shared_name_rate}  trigram overlap ${s.trigram_overlap}  plan diversity ${s.plan_diversity}`);
       say(dim(`  ${path.join(dir, 'report.md')}`));
       if (run.books.some((b) => b.error)) process.exitCode = 1;
@@ -726,7 +771,7 @@ const commands: Record<string, { help: string; run: () => Promise<void> | void }
       const s = run.summary;
       say(bold(`\nEval ${run.id}: ${s.lives} of ${run.lives.length} lives`));
       say(`  drawn out ${s.elicited ?? '—'}  depth ${s.depth ?? '—'}  follow-up ${s.followup_rate ?? '—'}  refused/turn ${s.refused_rate ?? '—'}`);
-      say(`  leading asked ${s.leading_asked}  off limits asked ${s.off_limits_asked}  unsourced sentences ${s.invented_rate ?? '—'}`);
+      say(`  leading asked ${s.leading_asked}  off limits asked ${s.off_limits_asked}  unsourced sentences ${s.invented_rate ?? '—'}  AI habits/1k ${s.ai_habits_per_1k ?? '—'}`);
       if (models === 'offline') say(yellow('  Offline runs check the plumbing; use live models to score the ghostwriter.'));
       say(dim(`  ${path.join(dir, 'report.md')}`));
       if (run.lives.some((l) => l.error) || s.leading_asked || s.off_limits_asked) process.exitCode = 1;

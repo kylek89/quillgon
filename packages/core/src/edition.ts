@@ -22,7 +22,7 @@ export type ApprovedRevision = z.infer<typeof Revision>;
 export type ApprovedEdition = z.infer<typeof Edition>;
 const manifest = 'edition/approved.json';
 const revisionPath = (revision: string) => 'edition/revisions/' + RevisionId.parse(revision) + '.json';
-const digest = (record: ApprovedRevision) => sha(canonical(record), 64);
+const digest = (record: unknown) => sha(canonical(record), 64);
 
 export function approvedEdition(dir: string): ApprovedEdition {
   const file = path.join(dir, manifest);
@@ -30,9 +30,9 @@ export function approvedEdition(dir: string): ApprovedEdition {
 }
 
 export function readApprovedRevision(dir: string, revision: string): ApprovedRevision {
-  const record = Revision.parse(JSON.parse(fs.readFileSync(path.join(dir, revisionPath(revision)), 'utf8')));
+  const record: unknown = JSON.parse(fs.readFileSync(path.join(dir, revisionPath(revision)), 'utf8'));
   if (digest(record) !== revision) throw new Error('The approved passage failed its integrity check.');
-  return record;
+  return Revision.parse(record);
 }
 
 function outline(p: Project) {
@@ -49,7 +49,7 @@ export function approvalCandidate(p: Project, id: string) {
   if (!chapter) throw new Error('Place the scene in a chapter before approving its passage.');
   const settings = p.book.encounter_planner;
   const record: ApprovedRevision = {
-    version: 1, scene: id, card: { ...entry.card, status: 'approved' }, passage: entry.prose.body,
+    version: 1, scene: id, card: { ...entry.card, status: 'approved' }, passage: entry.prose.body.replace(/\r\n/g, '\n'),
     act: chapter.act, actTitle: chapter.actTitle, chapter: chapter.id, chapterTitle: chapter.title,
     chapterNumber: chapters.indexOf(chapter) + 1, sceneNumber: chapter.scenes.indexOf(id) + 1,
     povMode: p.book.pov_mode, tense: p.book.tense,

@@ -4,7 +4,7 @@ import type { Job, Snapshot } from './types';
 import { allowUnload, describeUnsaved, flushUnsaved, installUnloadGuard, unsavedChanges } from './unsaved';
 import { useConfirm } from '../components/confirm';
 
-export type View = 'dashboard' | 'build' | 'outline' | 'scene' | 'ripple' | 'threads' | 'characters' | 'reader' | 'covers' | 'history' | 'settings' | 'sessions' | 'timeline' | 'notebook' | 'share' | 'revision';
+export type View = 'dashboard' | 'build' | 'outline' | 'scene' | 'ripple' | 'threads' | 'characters' | 'reader' | 'covers' | 'history' | 'settings' | 'sessions' | 'timeline' | 'notebook' | 'share' | 'revision' | 'research';
 export interface Route {
   view: View;
   id?: string;
@@ -95,18 +95,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [confirm],
   );
 
+  const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  const toast = useCallback(
+    (t: Omit<Toast, 'id'>) => {
+      const id = ++seq.current;
+      setToasts((ts) => [...ts.slice(-3), { ...t, id }]);
+      window.setTimeout(() => dismiss(id), t.action ? 6500 : t.kind === 'error' ? 8000 : 3500);
+    },
+    [dismiss],
+  );
+
+  const refreshSequence = useRef(0);
+  const loadedDirectory = useRef<string | null>(null);
   const refresh = useCallback(async () => {
-    const h = await get<{ open: string | null }>('/health').catch(() => ({ open: null }));
-    setOpenDir(h.open);
-    if (!h.open) {
-      setProject(null);
-      setLoading(false);
-      return;
+    const request = ++refreshSequence.current;
+    try {
+      const health = await get<{ open: string | null }>('/health');
+      if (request !== refreshSequence.current) return;
+      if (health.open !== loadedDirectory.current) {
+        setProject(null);
+        loadedDirectory.current = null;
+      }
+      setOpenDir(health.open);
+      const snapshot = health.open ? await get<Snapshot>('/project') : null;
+      if (request !== refreshSequence.current) return;
+      loadedDirectory.current = health.open;
+      setProject(snapshot);
+    } catch (error) {
+      if (request === refreshSequence.current) toast({ kind: 'error', message: 'Could not refresh the writing desk', detail: errorMessage(error) });
+    } finally {
+      if (request === refreshSequence.current) setLoading(false);
     }
-    const p = await get<Snapshot>('/project').catch(() => null);
-    setProject(p);
-    setLoading(false);
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     refresh();
@@ -160,16 +180,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       else confirmLeave().then((ok) => ok && navigate());
     },
     [confirmLeave],
-  );
-
-  const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
-  const toast = useCallback(
-    (t: Omit<Toast, 'id'>) => {
-      const id = ++seq.current;
-      setToasts((ts) => [...ts.slice(-3), { ...t, id }]);
-      window.setTimeout(() => dismiss(id), t.action ? 6500 : t.kind === 'error' ? 8000 : 3500);
-    },
-    [dismiss],
   );
 
   const fail = useCallback(
