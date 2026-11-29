@@ -15,10 +15,10 @@ export const writingCommands = {
         say(dim(`\nAsking ${round === 1 ? 'four' : 'four more'} different minds…`));
         const b = await I.diverge();
         const fresh = b.pile.filter((i) => i.status === 'new');
-        if (b.cliches.length && round === 1) say(dim(`Clichés to steer away from: ${b.cliches.slice(0, 8).join('; ')}`));
+        if (b.cliches.length && round === 1) say(dim(`Familiar tropes to consider: ${b.cliches.slice(0, 8).join('; ')}`));
         for (const i of fresh) {
-          say(`\n${cyan(i.kind)} ${dim(`${Math.round(i.probability * 100)}% typical · ${i.persona}`)}${i.near_cliche ? yellow(`  near “${i.near_cliche}”`) : ''}\n  ${i.text}`);
-          const a = (await ask('[k]eep, [d]iscard, [s]kip?', i.near_cliche ? 's' : 'k')).toLowerCase();
+          say(`\n${cyan(i.kind)} ${dim(`${Math.round(i.probability * 100)}% typical · ${i.persona}`)}${i.near_cliche ? dim(`  familiar element “${i.near_cliche}”`) : ''}\n  ${i.text}`);
+          const a = (await ask('[k]eep, [d]iscard, [s]kip?', 'k')).toLowerCase();
           if (a.startsWith('k')) I.mark(i.id, 'kept');
           else if (a.startsWith('d')) I.mark(i.id, 'discarded');
         }

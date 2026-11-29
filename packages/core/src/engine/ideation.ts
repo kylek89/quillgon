@@ -1,16 +1,12 @@
 import type { AgentSuite, DivergeOutput, ExpandInput, IdeaCandidate, TalkOutput } from '../agents/contracts.js';
-import { IdeaBoard, type CastSketch, type IdeaItem, type TalkChange } from '../schemas/index.js';
+import { IdeaBoard, TropePreference, type CastSketch, type IdeaItem, type TalkChange } from '../schemas/index.js';
 import type { GraphStore } from '../store.js';
 import { cosine, LocalEmbedder } from '../embed.js';
 import { slugify, uniq } from '../util.js';
 
 /**
- * The idea → premise stage. LLM fiction converges on the same stories, and temperature
- * and "don't be generic" barely help. What does: draw ideas out of the author first, name
- * the genre's clichés and branch away from them, ask several distinct personas for
- * candidates with their own probability estimates (verbalized sampling) and favour the
- * tail, remove near-duplicates by embedding distance, and let the author keep or discard.
- * Then expand Snowflake-style: logline → paragraph → synopsis → cast.
+ * Brainstorm from the author's seed and trope choices across several perspectives.
+ * Remove near-duplicates, then expand the kept ideas from logline to synopsis and cast.
  *
  * Alongside both runs a conversation: the author talks the idea through with a thinking
  * partner, and every turn writes what was said or settled onto the same board, so the
@@ -19,7 +15,7 @@ import { slugify, uniq } from '../util.js';
 
 export const PERSONAS = [
   'a literary novelist who distrusts plot and starts from a moral problem',
-  'a genre professional who knows exactly what readers of this genre have seen too often',
+  'a genre professional who knows what readers come back for and where their expectations can turn',
   'a playwright who only cares about two people wanting incompatible things in one room',
   'a poet who starts from a single concrete image and refuses abstractions',
   'a historian who looks for the odd true detail nobody has used',
@@ -90,7 +86,7 @@ export const BOARD_LABELS: Record<Scalar | List, string> = {
   themes: 'Themes',
   never: 'Never',
   open: 'Still open',
-  cliches: 'Steering away from',
+  cliches: 'Familiar tropes',
 };
 
 /** Deep equality that ignores key order (values survive a YAML round trip in any order). */
@@ -218,6 +214,20 @@ const HISTORY = 40;
 
 export type BoardPatch = Partial<Pick<IdeaBoard, Scalar | 'themes' | 'never' | 'open'>>;
 
+function tropeNotes(board: IdeaBoard): string {
+  if (!board.trope_preferences.length) return '';
+  const lines = board.trope_preferences.map(({ trope, choice, note }) =>
+    `- ${choice[0].toUpperCase() + choice.slice(1)} · ${trope}${note ? ' — ' + note : ''}`);
+  return ['Author’s trope choices:', ...lines].join('\n');
+}
+
+function museDirections(board: IdeaBoard) {
+  return {
+    trope_preferences: board.trope_preferences,
+    avoid: uniq([...board.never, ...board.trope_preferences.filter(p => p.choice === 'avoid').map(p => p.trope)]),
+  };
+}
+
 export class Ideation {
   constructor(
     private store: GraphStore,
@@ -236,22 +246,41 @@ export class Ideation {
     return this.save(IdeaBoard.parse({ ...this.board, seed, genre }));
   }
 
-  /** Diverge: several personas in parallel, verbalized sampling, deduped, tail first. */
+  /** Take turns across perspectives so the first page includes different approaches. */
   async diverge(opts: { kinds?: IdeaCandidate['kind'][]; personas?: number; k?: number } = {}): Promise<IdeaBoard> {
     const b = this.board;
     const kinds = opts.kinds ?? ['what-if', 'logline', 'character', 'twist', 'setting', 'image'];
     const personas = PERSONAS.slice(0, opts.personas ?? 4);
     const kept = b.pile.filter((i) => i.status === 'kept').map((i) => i.text);
     const discarded = b.pile.filter((i) => i.status === 'discarded').map((i) => i.text);
+    const recent = b.pile.filter(i => i.status === 'new').slice(-12).map(i => i.text.slice(0, 320));
     const outs: DivergeOutput[] = await Promise.all(
-      personas.map((persona) => this.agents.diverge({ seed: b.seed, genre: b.genre, persona, kinds, kept, discarded, avoid: b.cliches, k: opts.k ?? 6 })),
+      personas.map((persona) => this.agents.diverge({ seed: b.seed, genre: b.genre, persona, kinds, kept, discarded, recent, ...museDirections(b), k: opts.k ?? 6 })),
     );
     const cliches = outs.flatMap((o) => o.cliches);
-    const candidates = outs
-      .flatMap((o, i) => o.candidates.map((c) => ({ ...c, persona: c.persona || personas[i] })))
-      // The tail first: the least typical ideas are the point of this exercise.
-      .sort((a, b2) => a.probability - b2.probability);
-    return this.save(mergeCandidates(b, candidates, cliches));
+    const candidates = Array.from({ length: Math.max(0, ...outs.map(o => o.candidates.length)) }, (_, index) =>
+      outs.flatMap((out, i) => {
+        const c = out.candidates[index];
+        return c ? [{ ...c, persona: c.persona || personas[i] }] : [];
+      })).flat();
+    return this.save(mergeCandidates(this.board, candidates, cliches));
+  }
+
+  setTrope(trope: string, choice: TropePreference['choice'] | null, note: string) {
+    const b = this.board;
+    const name = TropePreference.shape.trope.parse(trope);
+    const match = (text: string) => text.toLowerCase() === name.toLowerCase();
+    const known = b.cliches.find(match) ?? b.trope_preferences.find(p => match(p.trope))?.trope ?? name;
+    const prefs = b.trope_preferences.filter(p => !match(p.trope));
+    if (choice !== null) prefs.push(TropePreference.parse({ trope: known, choice, note }));
+    const next = { ...b, cliches: b.cliches.some(match) ? b.cliches : [...b.cliches, known], trope_preferences: prefs };
+    if (b.done) {
+      const intent = this.store.project.intent;
+      const previous = tropeNotes(b);
+      const sections = intent.notes.split('\n\n').filter(s => s && s !== previous);
+      this.store.saveIntent({ ...intent, notes: [...sections, tropeNotes(next)].filter(Boolean).join('\n\n') });
+    }
+    return this.save(next);
   }
 
   mark(id: string, status: IdeaItem['status']) {
@@ -273,10 +302,10 @@ export class Ideation {
       logline: b.logline,
       paragraph: b.paragraph,
       synopsis: b.synopsis,
-      avoid: b.cliches,
+      ...museDirections(b),
     });
-    if (step === 'cast') return this.save({ ...b, cast: out.cast });
-    return this.save({ ...b, [`${step}_options`]: out.options } as IdeaBoard);
+    if (step === 'cast') return this.save({ ...this.board, cast: out.cast });
+    return this.save({ ...this.board, [`${step}_options`]: out.options } as IdeaBoard);
   }
 
   choose(step: 'logline' | 'paragraph' | 'synopsis', text: string) {
@@ -343,7 +372,7 @@ export class Ideation {
       notes: [
         b.synopsis && `Synopsis:\n${b.synopsis}`,
         kept.length && `Kept ideas:\n${kept.map((i) => `- (${i.kind}) ${i.text}`).join('\n')}`,
-        b.cliches.length && `Avoid these clichés:\n${b.cliches.map((c) => `- ${c}`).join('\n')}`,
+        tropeNotes(b),
         b.open.length && `Still open:\n${b.open.map((q) => `- ${q}`).join('\n')}`,
       ]
         .filter(Boolean)

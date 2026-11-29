@@ -651,9 +651,12 @@ del, .del { background: var(--danger-bg); color: inherit; opacity: .8; text-deco
 
 
 /* ------------------------------------------------------------------ idea stage */
-.cliche-banner { background: var(--surface); box-shadow: var(--shadow-1); margin-bottom: 0; }
-.cliche-banner svg { color: var(--warning); }
-.cliche { font-size: var(--fs-label); color: var(--text-2); padding: 2px 8px; border-radius: var(--r-pill); background: var(--surface-2); text-decoration: line-through; text-decoration-color: color-mix(in oklch, var(--warning) 70%, transparent); }
+.trope-list { list-style: none; margin: 12px 0; padding: 0; }
+.trope-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: baseline; padding-block: 9px; border-top: 1px solid var(--border); }
+.trope-row .select { width: auto; }
+.trope-name, .trope-detail { overflow-wrap: anywhere; }
+.trope-detail { grid-column: 1 / -1; }
+@media (max-width: 480px) { .trope-row { grid-template-columns: 1fr; } .trope-row .select { justify-self: start; } }
 .idea-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--s-3); }
 .idea { background: var(--surface-2); border-radius: var(--r-m); padding: var(--s-3) var(--s-4); display: flex; flex-direction: column; gap: var(--s-2); border: 1px solid transparent; transition: border-color var(--t-press), background var(--t-press); animation: rise var(--t-panel) var(--ease-out) both; }
 .idea:hover { border-color: var(--border-strong); }
@@ -661,7 +664,6 @@ del, .del { background: var(--danger-bg); color: inherit; opacity: .8; text-deco
 .idea.discarded { opacity: .6; }
 .idea.mine { background: var(--accent-subtle); }
 .idea-text { font-family: var(--font-prose); font-size: 15.5px; line-height: 1.45; margin: 0; color: var(--text); flex: 1; }
-.idea-warn { font-size: var(--fs-label); color: var(--warning); display: flex; gap: 4px; align-items: center; }
 .idea-foot { font-size: var(--fs-label); gap: 4px; }
 .rarity { width: 54px; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; margin-left: auto; }
 .rarity-bar { display: block; height: 100%; background: linear-gradient(90deg, var(--info), var(--accent)); border-radius: 2px; }

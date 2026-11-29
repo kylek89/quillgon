@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { ArrowRight, Check, Eraser, Lightbulb, MessageCircle, MessagesSquare, Plus, RefreshCw, SendHorizontal, Sparkles, ThumbsDown, ThumbsUp, TriangleAlert, Undo2, Users, X } from 'lucide-react';
+import { ArrowRight, Check, Eraser, Lightbulb, MessageCircle, MessagesSquare, Plus, RefreshCw, SendHorizontal, Sparkles, ThumbsDown, ThumbsUp, Undo2, Users, X } from 'lucide-react';
+import { TaskModel } from './task-model';
+import { IdeaTropes } from './idea-tropes';
 import { post } from '../lib/api';
 import { useApp } from '../lib/app';
 import type { IdeaBoard, IdeaItem } from '../lib/types';
@@ -53,19 +55,13 @@ function TalkAbout({ onTalk }: { onTalk: () => void }) {
   return <Button size="sm" variant="ghost" iconOnly icon={<MessageCircle />} tip="Talk about this" onClick={onTalk} />;
 }
 
-/**
- * Idea → premise. Models drift to the same stories; this step asks several different minds
- * for ideas, shows the least typical first, flags clichés, and lets the author keep or bin
- * each one before the premise is grown one level at a time. Beside the board, a thinking
- * partner talks the idea through and writes what is said and settled onto the board as it
- * goes; the parts it just changed light up, and every turn can be undone.
- */
 export function IdeaStep({ job }: { job: any }) {
   const { project: p, job: run, refresh, go, toast } = useApp();
   const [board, setBoard] = useState<IdeaBoard>(p!.idea);
   const [seed, setSeed] = useState(p!.idea.seed);
   const [genre, setGenre] = useState(p!.idea.genre);
   const [busy, setBusy] = useState<string | null>(null);
+  const [modelPending, setModelPending] = useState(false);
   const [filter, setFilter] = useState<'new' | 'kept' | 'discarded'>('new');
   const [own, setOwn] = useState('');
   const [focus, setFocus] = useState<string | null>(null);
@@ -148,37 +144,26 @@ export function IdeaStep({ job }: { job: any }) {
             <Field label="Seed" hint="A line, an image, a what-if, a person. Unfinished is good. Or just start talking.">
               <textarea className="textarea prose" rows={3} value={seed} onChange={(e) => setSeed(e.target.value)} placeholder="A harbourmaster drowns on a flat-calm night, and his tide ledger records a storm." />
             </Field>
-            <Field label="Genre" hint="Optional. Names the clichés to avoid.">
+            <Field label="Genre" hint="Optional. Helps shape the ideas you get.">
               <input className="input" value={genre} onChange={(e) => setGenre(e.target.value)} placeholder="Literary mystery" />
             </Field>
           </div>
           <div className="btn-row" style={{ marginTop: 14 }}>
-            <Button data-director-generate="" variant="primary" icon={<Sparkles />} onClick={diverge} disabled={!seed.trim() || !!busy}>
+            <Button data-director-generate="" variant="primary" icon={<Sparkles />} onClick={diverge} disabled={!seed.trim() || !!busy || modelPending}>
               {board.pile.length ? 'More ideas' : 'Show me ideas'}
             </Button>
+            <TaskModel task="diverge" busy={!!busy} setPending={setModelPending} />
             <span className="faint" style={{ fontSize: 'var(--fs-label)' }}>
-              Four different minds answer at once. The least typical ideas come first.
+              One model explores the seed from four perspectives.
             </span>
           </div>
         </div>
 
         {busy === 'diverge' && <Working job={job} fallback="Asking four different minds" />}
 
-        {board.cliches.length > 0 && (
-          <div className="banner cliche-banner">
-            <TriangleAlert size={16} />
-            <div>
-              <strong>Steering away from</strong>
-              <div className="row wrap" style={{ gap: 6, marginTop: 6 }}>
-                {board.cliches.slice(0, 10).map((c) => (
-                  <span key={c} className="cliche">
-                    {c}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
+        <IdeaTropes key={p!.book.book_id} board={board} onSave={async (trope, choice, note) => {
+          setBoard(await post<IdeaBoard>('/idea/trope', { book: p!.book.book_id, trope, choice, note }));
+        }} />
 
         {started && (
           <div className="card">
@@ -607,7 +592,7 @@ function IdeaCard({ idea, onMark, onTalk, className }: { idea: IdeaItem; onMark:
   // Lower model probability = less typical. Show it as rarity, not as a score.
   const rarity = Math.max(0, Math.min(1, 1 - idea.probability));
   return (
-    <article className={cx('idea', idea.status, idea.mine && 'mine', idea.near_cliche && 'near-cliche', className)}>
+    <article className={cx('idea', idea.status, idea.mine && 'mine', className)}>
       <div className="row" style={{ gap: 6 }}>
         <Badge kind={idea.mine ? 'accent' : 'outline'}>{idea.mine ? 'Yours' : KIND[idea.kind]}</Badge>
         {!idea.mine && (
@@ -618,8 +603,8 @@ function IdeaCard({ idea, onMark, onTalk, className }: { idea: IdeaItem; onMark:
       </div>
       <p className="idea-text">{idea.text}</p>
       {idea.near_cliche && (
-        <div className="idea-warn">
-          <TriangleAlert size={12} /> Close to “{idea.near_cliche}”
+        <div className="faint">
+          Familiar element · “{idea.near_cliche}”
         </div>
       )}
       <div className="row idea-foot">

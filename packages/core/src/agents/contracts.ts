@@ -13,6 +13,7 @@ import {
   Id,
   IdeaBoard,
   IdeaItem,
+  TropePreference,
   Intent,
   KeyMoment,
   DatePrecision,
@@ -38,6 +39,7 @@ const NeedsDecision = z.array(z.string()).default([]);
 // ------------------------------------------------------------------ interviewer
 
 export const InterviewInput = z.object({
+  trope_preferences: z.array(TropePreference).optional(),
   premise: z.string(),
   answers: z.array(z.object({ question: z.string(), answer: z.string() })).default([]),
   /** Fill in answer choices for an interview saved by an earlier version. */
@@ -523,13 +525,15 @@ export const DivergeInput = z.object({
   kinds: z.array(IdeaKind),
   kept: z.array(z.string()).default([]),
   discarded: z.array(z.string()).default([]),
+  recent: z.array(z.string()).optional(),
   avoid: z.array(z.string()).default([]),
+  trope_preferences: z.array(TropePreference).optional(),
   k: z.number().int().min(3).max(12).default(8),
 });
 export type DivergeInput = z.infer<typeof DivergeInput>;
 
 export const DivergeOutput = z.object({
-  /** The genre's stock moves for this seed, listed first so the ideas can branch away from them. */
+  /** Familiar moves the author may want to review. */
   cliches: z.array(z.string()).default([]),
   candidates: z.array(IdeaCandidate).min(1),
 });
@@ -543,6 +547,7 @@ export const ExpandInput = z.object({
   paragraph: z.string().default(''),
   synopsis: z.string().default(''),
   avoid: z.array(z.string()).default([]),
+  trope_preferences: z.array(TropePreference).optional(),
 });
 export type ExpandInput = z.infer<typeof ExpandInput>;
 
@@ -598,7 +603,7 @@ export const TalkOutput = z.object({
   /** People to add, or to update by id. Empty fields leave what is there. */
   cast: z.array(CastSketch.partial({ name: true, role: true, want: true, need: true, wound: true, lie: true, arc: true })).default([]),
   uncast: z.array(Id).default([]),
-  /** Clichés the conversation has named, to steer away from. */
+  /** Familiar tropes mentioned for the author to review. */
   avoid: z.array(z.string()).default([]),
 });
 export type TalkOutput = z.infer<typeof TalkOutput>;

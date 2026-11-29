@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { Engine, initProject, judgeBothWays, obligationIssues, runStylePasses, sceneOrder, type JudgeInput } from '@quillgon/core';
+import { Engine, GraphStore, initProject, judgeBothWays, obligationIssues, runStylePasses, sceneOrder, type DivergeInput, type ExpandInput, type JudgeInput } from '@quillgon/core';
 import { OfflineSuite, ScriptedSuite } from '../src/index.js';
 import { fixtureEngine } from './helpers.js';
 
@@ -59,19 +59,21 @@ describe('style repair rounds', () => {
 });
 
 describe('idea → premise', () => {
-  it('diverges across personas, puts the tail first, flags clichés, and hands over a premise and cast', async () => {
+  it('diverges across personas, preserves familiar ideas, and hands over a premise and cast', async () => {
     const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'book-')), 'spark');
     const store = await initProject(dir, { title: 'Spark', offline: true });
     expect(store.book.stage).toBe('idea');
+    const prompts: DivergeInput[] = [], expansions: ExpandInput[] = [];
     const engine = new Engine(store, new ScriptedSuite({
-      diverge: async (i) => ({
-        cliches: ['a lighthouse keeper with a secret'],
+      expand: async input => { expansions.push(input); return new OfflineSuite().expand(input); },
+      diverge: async (i) => { prompts.push(i); return ({
+        cliches: ['a lighthouse keeper with a secret', 'an inherited map'],
         candidates: [
           { kind: 'character', text: 'Elara, a keeper who hears the light sing', probability: 0.4, persona: i.persona },
           { kind: 'what-if', text: `What if the fog came in only when someone lied (${i.persona.slice(0, 12)})`, probability: 0.05, persona: i.persona },
           { kind: 'what-if', text: 'What if the fog came in only when someone lied', probability: 0.06, persona: i.persona },
         ],
-      }),
+      }); },
     }));
     const I = engine.ideation;
     I.start('A lighthouse on an island where the fog knows things', 'literary');
@@ -79,7 +81,19 @@ describe('idea → premise', () => {
     // Near-duplicates collapse; the stock name is flagged.
     expect(b.pile.filter((x) => x.text.startsWith('What if the fog')).length).toBeLessThan(4);
     expect(b.pile.find((x) => x.text.startsWith('Elara'))!.near_cliche).toBe('elara');
-    expect(b.pile[0].probability).toBeLessThanOrEqual(b.pile[b.pile.length - 1].probability);
+    expect(b.pile[0].text).toContain('Elara');
+    expect(prompts[0].avoid).toEqual([]);
+    I.setTrope('a lighthouse keeper with a secret', 'keep', '');
+    I.setTrope('a missing witness', 'twist', 'She leaves the note herself.');
+    I.setTrope('the keeper was dreaming', 'avoid', '');
+    const nextBatch = I.diverge({ personas: 1 });
+    I.setTrope('a familiar face', 'keep', '');
+    await nextBatch;
+    expect(I.board.trope_preferences).toHaveLength(4);
+    I.setTrope('a familiar face', null, '');
+    expect(prompts.at(-1)?.avoid).toEqual(['the keeper was dreaming']);
+    expect(prompts.at(-1)?.recent).toContain(b.pile[0].text);
+    expect(prompts.at(-1)?.trope_preferences).toEqual(I.board.trope_preferences);
     I.mark(b.pile[0].id, 'kept');
     I.addOwn('The keeper’s log is written in two hands.');
     for (const step of ['logline', 'paragraph', 'synopsis'] as const) {
@@ -91,6 +105,17 @@ describe('idea → premise', () => {
     expect(store.book.stage).toBe('intent');
     expect(store.project.intent.premise).toContain(I.board.logline);
     expect(store.project.intent.notes).toMatch(/two hands/);
+    expect(expansions.every(i => i.avoid.join() === 'the keeper was dreaming')).toBe(true);
+    expect(expansions[0].trope_preferences).toEqual(I.board.trope_preferences);
+    expect(store.project.intent.notes).toContain('Keep · a lighthouse keeper with a secret');
+    expect(store.project.intent.notes).toContain('Twist · a missing witness — She leaves the note herself.');
+    expect(store.project.intent.notes).not.toContain('an inherited map');
+    I.setTrope('a missing witness', null, '');
+    expect(store.project.intent.notes).not.toContain('a missing witness');
+    store.saveIntent({ ...store.project.intent, notes: 'An author note.\n\nAvoid these clichés:\n- an inherited map' });
+    expect(GraphStore.open(dir).project.intent.notes).toBe('An author note.');
+    store.saveIntent({ ...store.project.intent, notes: 'Avoid these clichés:\n- A restriction I wrote myself.' });
+    expect(GraphStore.open(dir).project.intent.notes).toContain('A restriction I wrote myself.');
     expect([...store.project.characters.values()].every((c) => c.bio.want && c.bio.need)).toBe(true);
   });
 });

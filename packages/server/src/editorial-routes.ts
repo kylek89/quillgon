@@ -32,6 +32,12 @@ export function registerEditorialRoutes(r: RegisterRoute) {
   r('GET', '/api/idea', ({ engine }) => idea(engine).board);
   r('POST', '/api/idea/start', ({ engine, body }) => idea(engine).start(String(body.seed ?? ''), String(body.genre ?? '')));
   r('POST', '/api/idea/diverge', ({ engine, body, server }) => server.job('diverge', () => idea(engine).diverge({ kinds: body.kinds, personas: body.personas })));
+  r('POST', '/api/idea/trope', ({ engine, body }) => {
+    if (body.book !== engine.store.book.book_id) throw new HttpError(409, 'The open book changed. Reload the Idea board.');
+    if (typeof body.trope !== 'string' || !body.trope.trim() || (body.choice !== null && !['keep','twist','avoid'].includes(body.choice)) || typeof body.note !== 'string')
+      throw new HttpError(400, 'Choose a trope and a valid direction.');
+    return idea(engine).setTrope(body.trope, body.choice, body.note);
+  });
   r('POST', '/api/idea/mark', ({ engine, body }) => idea(engine).mark(body.id, body.status));
   r('POST', '/api/idea/own', ({ engine, body }) => idea(engine).addOwn(String(body.text), body.kind));
   r('POST', '/api/idea/expand', ({ engine, body, server }) => server.job('expand', () => idea(engine).expand(body.step)));

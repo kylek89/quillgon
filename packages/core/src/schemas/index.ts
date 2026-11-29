@@ -630,10 +630,18 @@ export const TalkTurn = z.object({
 });
 export type TalkTurn = z.infer<typeof TalkTurn>;
 
+export const TropePreference = z.object({
+  trope: z.string().trim().min(1),
+  choice: z.enum(['keep', 'twist', 'avoid']),
+  note: z.string().trim().default(''),
+});
+export type TropePreference = z.infer<typeof TropePreference>;
+
 export const IdeaBoard = z.object({
   seed: z.string().default(''),
   genre: z.string().default(''),
   cliches: z.array(z.string()).default([]),
+  trope_preferences: z.array(TropePreference).default([]),
   pile: z.array(IdeaItem).default([]),
   logline: z.string().default(''),
   logline_options: z.array(z.string()).default([]),

@@ -284,6 +284,15 @@ export function loadProject(dir: string): LoadResult {
   const locations = yamlFile(Locations, paths.locations, {}) ?? Locations.parse({});
   const factGlossary = yamlFile(FactGlossary, paths.factGlossary, {}) ?? FactGlossary.parse({});
   const idea = yamlFile(IdeaBoard, paths.idea, {}) ?? IdeaBoard.parse({});
+  // Earlier releases copied every suggested trope into Intent. Only remove a list
+  // made entirely of those suggestions, preserving the author's other notes.
+  if (idea.done && intent.notes.includes('Avoid these clichés:')) {
+    const known = new Set(idea.cliches.map(c => '- ' + c));
+    intent.notes = intent.notes.split(/\r?\n\r?\n/).filter(section => {
+      const [heading, ...items] = section.split(/\r?\n/);
+      return heading !== 'Avoid these clichés:' || !items.length || !items.every(line => known.has(line));
+    }).join('\n\n');
+  }
 
   const plotPoints = new Map<string, PlotPoint>();
   for (const f of listFiles(path.join(root, 'plot-points'), '.yaml')) {

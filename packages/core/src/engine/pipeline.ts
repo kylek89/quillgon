@@ -115,7 +115,7 @@ export class Pipeline {
     const current = this.proposals.get<InterviewState>('interview');
     if (!current?.questions.length || current.intent) throw new Error('Open an interview with unanswered questions.');
     if (current.answerOptions?.length) return current;
-    const out = await this.agents.interview({ premise: current.premise, answers: [], known: this.knownIntent(), existing_questions: current.questions });
+    const out = await this.agents.interview({ trope_preferences: this.p.idea.trope_preferences, premise: current.premise, answers: [], known: this.knownIntent(), existing_questions: current.questions });
     return this.saveInterviewOptions(current, out.questions);
   }
 
@@ -133,7 +133,7 @@ export class Pipeline {
 
   async interview(premise: string, answers: { question: string; answer: string }[] = []): Promise<InterviewState> {
     const i = this.p.intent, known = this.knownIntent();
-    const out = await this.agents.interview({ premise, answers, known });
+    const out = await this.agents.interview({ premise, answers, known, trope_preferences: this.p.idea.trope_preferences });
     const drafted = out.done && out.intent ? { ...out.intent } : null;
     if (drafted) for (const k of Object.keys(known) as (keyof typeof known)[]) if (!drafted[k]?.length) Object.assign(drafted, { [k]: known[k] });
     // The notes carry the synopsis, kept ideas and open questions from the idea stage.

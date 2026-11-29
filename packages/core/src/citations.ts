@@ -91,7 +91,10 @@ export function currentSource(store: GraphStore, kind: SourceText['kind'], key: 
   if (kind === 'planning') {
     if (key === 'intent') return pack('Book intent',JSON.stringify(p.intent,null,2));
     if (key === 'outline') return pack('Manuscript outline',JSON.stringify(p.structure,null,2));
-    if (key === 'board') return pack('Idea board',JSON.stringify(p.idea,null,2));
+    if (key === 'board') {
+      const { seed, trope_preferences, cliches, ...rest } = p.idea;
+      return pack('Idea board', JSON.stringify({ seed, trope_preferences, suggestions_for_review: cliches, ...rest }, null, 2));
+    }
   }
   return null;
 }

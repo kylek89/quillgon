@@ -4,7 +4,7 @@ import { Button, Field } from '../components/ui';
 import { SavedSource } from '../components/saved-source';
 import { get, post, put } from '../lib/api';
 import { useApp } from '../lib/app';
-import { DirectorModel } from './director-model';
+import { TaskModel } from './task-model';
 import { ContextInspector } from './context-inspector';
 import { useDirectorWorkspace } from './director-workspace';
 import { NotebookPen, X } from 'lucide-react';
@@ -186,7 +186,7 @@ export function DirectorChat({ at }: { at?: string }) {
         onChange={e => update({ ...draft,message: e.target.value,focus: 'message',cursor: e.target.selectionStart })}
         onSelect={e => { if (draft.focus !== 'message' || draft.cursor !== e.currentTarget.selectionStart) update({ ...draft,focus: 'message',cursor: e.currentTarget.selectionStart }); }} /></Field>
       <div className="director-send-actions"><Button variant="primary" disabled={busy || modelPending || !draft.message.trim() || (!(questionDiscussion && summary.question) && ['revise','continue'].includes(draft.mode) && !draft.targets.length)} onClick={()=>send()}>{busy?'Thinking…':'Send direction'}</Button>
-        {directorOpen && <DirectorModel busy={busy} setPending={setModelPending} />}</div>
+        {directorOpen && <TaskModel task="direct" busy={busy} setPending={setModelPending} />}</div>
     </section></>}
   </aside>;
 }

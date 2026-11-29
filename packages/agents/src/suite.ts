@@ -24,7 +24,13 @@ export class ModelSuite implements AgentSuite {
 
   private system(def: AgentDef<unknown, unknown>, limited: boolean): string {
     const book = this.ctx.book();
-    return [builtinPrompt(book.kind === 'novel' ? 'shared' : book.kind === 'guide' ? 'shared-guide' : 'shared-life'), intentBlock(limited ? limitedSceneIntent(this.ctx.intent()) : this.ctx.intent(), book), loadPrompt(def.name, this.ctx.projectDir)].join('\n\n---\n\n');
+    const parts = [
+      builtinPrompt(book.kind === 'novel' ? 'shared' : book.kind === 'guide' ? 'shared-guide' : 'shared-life'),
+      intentBlock(limited ? limitedSceneIntent(this.ctx.intent()) : this.ctx.intent(), book),
+      loadPrompt(def.name, this.ctx.projectDir),
+    ];
+    if (def.name === 'muse') parts.push('The current author controls take precedence over general novelty guidance. Familiar tropes are welcome by default. Follow Keep, Twist, Avoid and any attached notes. Preserve the author’s preferred elements when adding a twist.');
+    return parts.join('\n\n---\n\n');
   }
 
   private async run<I, O>(def: AgentDef<I, O>, input: I, scene?: string, limited = false): Promise<O> {

@@ -13,8 +13,10 @@ export const museDiverge = defineAgent({
       i.genre ? `Genre: ${i.genre}` : '',
       `Kinds wanted: ${i.kinds.join(', ')}. Give ${i.k} candidates.`,
       i.kept.length ? json('Kept so far (build on these)', i.kept) : '',
+      i.recent?.length ? json('Already on the board (give the author different choices)', i.recent) : '',
       i.discarded.length ? json('Discarded (never repeat or rephrase)', i.discarded) : '',
-      i.avoid.length ? json('Clichés to avoid', i.avoid) : '',
+      i.trope_preferences?.length ? json('Author’s trope choices (follow each choice and note)', i.trope_preferences) : '',
+      i.avoid.length ? json('Author’s exclusions', i.avoid) : '',
     ]
       .filter(Boolean)
       .join('\n\n'),
@@ -34,6 +36,7 @@ export const museExpand = defineAgent({
       i.logline ? `## Chosen logline\n${i.logline}` : '',
       i.paragraph ? `## Chosen paragraph\n${i.paragraph}` : '',
       i.synopsis ? `## Synopsis\n${i.synopsis}` : '',
+      i.trope_preferences?.length ? json('Author’s trope choices (follow each choice and note)', i.trope_preferences) : '',
       i.avoid.length ? json('Avoid', i.avoid) : '',
     ]
       .filter(Boolean)
@@ -81,7 +84,8 @@ export const museTalk = defineAgent({
       ideas.length ? `## Ideas on the board (id [status] (kind) text)\n${ideas.join('\n')}` : '## Ideas on the board\n(none yet)',
       binned.length ? `## Binned (never suggest again, or anything like them)\n${binned.join('\n')}` : '',
       b.cast.length ? json('Cast', b.cast) : '## Cast\n(nobody yet)',
-      b.cliches.length ? json('Clichés to steer away from', b.cliches) : '',
+      b.trope_preferences.length ? json('Author’s trope choices (follow each choice and note)', b.trope_preferences) : '',
+      b.cliches.length ? json('Familiar tropes available for consideration', b.cliches) : '',
       i.history.length
         ? `## Conversation so far\n${i.history.map((t) => `**${t.role === 'author' ? 'Author' : 'You'}:** ${t.text}${t.undone ? '\n(The author undid the board changes from this reply.)' : ''}`).join('\n\n')}`
         : '## Conversation so far\n(this is the first message)',

@@ -1,5 +1,5 @@
 import { InterviewInput, InterviewOutput } from '@quillgon/core';
-import { defineAgent } from '../define.js';
+import { defineAgent, json } from '../define.js';
 
 export const interviewer = defineAgent({
   name: 'interviewer',
@@ -10,6 +10,7 @@ export const interviewer = defineAgent({
     [
       `## Premise\n${i.premise}`,
       settled(i.known),
+      i.trope_preferences?.length ? json('Author’s settled trope choices', i.trope_preferences) : '',
       i.answers.length ? `## Answers so far\n${i.answers.map((a) => `**${a.question}**\n${a.answer}`).join('\n\n')}` : '## Answers so far\n(none yet)',
       i.existing_questions
         ? 'Return these exact questions in this order, each with three distinct possible answers grounded in the premise. Set done to false.\n'+JSON.stringify(i.existing_questions)
