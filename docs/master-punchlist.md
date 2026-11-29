@@ -59,6 +59,8 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
 
+- Life-story regression. Chromium returned a scrolling result that React attempted to invoke as an effect cleanup after the first interview answer. The corrected effect passed the full Docker life-story flow, including speaker capture, dictation, chapter sign-off, publication and reopenable project files. The browser CI job now also runs this workflow.
+
 - Batch B, evolving character dossiers. A fresh Docker build passed 292 tests with the optional live test skipped, type checking, and ESLint with zero warnings. Chromium saved height, coping response and voice rhythm, recorded a change at a scene, and reloaded the before-and-after values. The flashback regression verified two different speakers, scene-scoped dialogue and appearance, and a private fear withheld from another viewpoint. The 96-scene benchmark stayed below 8,000 estimated tokens.
 - Batch A, Windows acceptance. Independent fresh Windows checkouts passed the full verification and browser jobs in [the first run](https://github.com/kylek89/quillgon/actions/runs/46220563248) and [the zero-warning run](https://github.com/kylek89/quillgon/actions/runs/46221156120). Ubuntu passed both job pairs as well.
 

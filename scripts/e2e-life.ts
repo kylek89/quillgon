@@ -200,6 +200,8 @@ try {
   console.log('\nLife story e2e passed.');
 } catch (e) {
   await shot('failure');
+  console.error(await page.locator('body').innerText());
+  if (errors.length) console.error(errors.join('\n'));
   console.error(e);
   process.exitCode = 1;
 } finally {
