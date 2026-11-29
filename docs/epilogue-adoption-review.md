@@ -395,17 +395,22 @@ Adopt Epilogue's native Windows UI Automation checks for announcements, focus, n
 
 **Done when:** a non-developer can install, open or import a book, edit, approve, export, close, relaunch, and recover on Windows without Node/pnpm/Pandoc on PATH.
 
-#### QG-EP-027 — Optional intimacy and content-cadence planner
+#### QG-EP-027 — Erotic scene planner for adult novels
 
-**Priority / size:** P3 / M
+**Proposed priority P1.** The working-outline planner can start as soon as the Windows planning flow is reliable. Approved-manuscript coverage depends on QG-EP-005. Enable the planner per book.
 
-Epilogue's erotic planner tracks encounter cadence in working and approved editions, chapter coverage windows, dramatic purpose, designated existing scenes, and planning alternatives. This should be an optional genre module, never a core assumption and never shown in life-story mode.
+**What the author can do in Epilogue today**
 
-Generalize the underlying mechanism into a content-cadence tracker so the same infrastructure can support romance beats, action cadence, clue cadence, or other recurring obligations. The explicit planner can then be one profile.
+1. Set the book's cadence. The default is one designated sex scene in every two consecutive chapters. In a three-chapter book, a scene in chapter two covers both adjacent pairs. Empty chapters and act breaks count. Unplaced scenes appear separately.
+2. Mark an existing scene or choose a specific chapter and request two or three encounter alternatives. Each has a goal, turn, outcome, two to four beats, and a dramatic purpose explaining what changes between the characters or in the plot. The planner describes the tradeoffs and recommends an option.
+3. Choose a card, save the reason, and place it in manuscript order, even between earlier chapters of a book with an approved ending. The chapter picker distinguishes repeated headings. The scene writer receives the chosen purpose alongside applicable POV, tense, tone, explicitness, and author boundaries.
+4. Check the working outline and approved manuscript separately. An author can open the approved passage and see why that chapter counts, even after revising or unmarking the working scene.
 
-**Epilogue evidence:** `studio/erotic_planner.py`, `ui/EroticPlanner.tsx`, and its tests/UAT.
+**Port into Quillgon.** Start with optional designation and purpose fields on its existing scene card, rolling coverage over structural chapter IDs, and a focused alternative request in its card planner. Pass the adopted purpose through `packages/core/src/context.ts` to the existing writer. Add the approved view when revision pointers are available. A dedicated encounter drafter with per-participant relationship goals and a post-draft comparison against the intended change would be a further fork feature. Epilogue's demonstrated drafting path uses its shared scene writer.
 
-**Done when:** modules declare compatible book kinds, can be enabled per book, and compare planned versus approved coverage without changing the general story graph.
+**Acceptance scenario.** Choose the second of two identically titled chapters, adopt one option, draft it, and approve it. A later working edit that clears the designation changes only working coverage. Reopening the approved result still yields the accepted passage and purpose.
+
+Epilogue implementation and verification are in `studio/erotic_planner.py`, `studio/planning_workshop.py`, `studio/context.py`, `tests/test_erotic_planner.py`, `tests/erotic-planner-uat.cjs`, and `tests/manuscript-heading-planning-uat.cjs`.
 
 #### QG-EP-028 — Asset and portrait provenance
 
@@ -417,13 +422,32 @@ Extend covers into a small asset system for portraits and reference art with gen
 
 **Done when:** the selected asset survives rename, archive/restore, and export; generated assets always retain their brief and provider receipt.
 
+## Additional Epilogue behaviors to carry into the existing work items
+
+These give the fork concrete acceptance cases for features already grouped under broader roadmap headings.
+
+| Existing item | Implemented author workflow | Acceptance case for the fork | Epilogue evidence |
+| --- | --- | --- | --- |
+| 008 / 014 · Scene direction | Enforce POV, tense, cast limits, and separate word limits for the requested passage and resulting scene. Check exact counts of options and requested entry types. | Extend a four-word draft by five words against a nine-word scene limit. In a separate request, review two new dossiers and one rule individually. | `tests/test_writer_contract.py`, `tests/test_quantities.py` |
+| 014 / 019 · Scene handoffs | Carry an accepted ending into a flashback using both story time and reading order. At the cursor, retrieve a relevant phrase from earlier in a long paragraph. | A Day 3 scene receives its viewpoint character's Day 2 handoff. Withhold the Day 8 reveal and the other viewpoint's private thoughts, including on follow-up calls. | `studio/scene_handoff.py`, `tests/test_writer_contract.py` |
+| 008 / 024 · Planning decisions | Reopen an older comparison, blend options, edit the author's reason, and choose whether a linked scene writer sees that reason. | After changing scenes and reopening the book, adopt an earlier blend once. Preserve both source options, the reason, and the original prose. | `tests/test_planning_exchange.py`, `tests/planning-exchange-uat.cjs` |
+| 016 / 017 · Directional relationships | Track multiple relationships between the same two people with distinct direction, status, evidence, and effective boundaries. | At an earlier scene, A trusts B while B protects A. At a later boundary, expire only the first link and preserve the evidence for both. | `studio/graph_views.py`, `tests/test_memory.py` |
+| 019 / 023 · Reader knowledge | Ask what the reader knows at a manuscript percentage, including a cutoff inside an approved scene. Apply the same cutoff to follow-up retrieval and opened citations. | Place a setup and payoff on opposite sides of the cutoff in the same scene. The answer and the citation show only the setup. | `studio/manuscript_questions.py`, `tests/test_manuscript_questions.py` |
+| 005 / 022 · Narration changes | Identify existing prose affected by a change in the book's default voice. Scene cards can override that default. | Change the book from past to present. List affected scenes, show the earlier prose, and leave a scene already set to present off the list. | `studio/voice_review.py`, `tests/test_release.py`, `tests/manuscript-uat.cjs` |
+| 004 / 009 · Repair historical evidence | Recover a damaged approved revision or missing citation target from a saved backup while keeping subsequent edits. | Repair an approved source, reopen its citation and export the approved text, then reopen the later working draft. | `tests/test_index_recovery.py`, `tests/memory-recovery-uat.cjs` |
+| 026 · Accessible review | Review and apply a change at 400% zoom. Windows announces a report finishing while the author types elsewhere. | At an effective 320×256 viewport, compare both passages, apply the edit, return to the composer and retain the unsent text. Check report announcements with native UI Automation. | `tests/reflow-uat.cjs`, `tests/windows-activity-uia.ps1`, `docs/UAT.md` |
+
+On November 28, 2026, 27 focused Epilogue backend checks passed across the erotic planner, writer contracts, manuscript questions, planning exchanges, exact quantities, and directional relationships. The browser, accessibility, and historical repair examples above also draw on Epilogue's existing acceptance record.
+
 ## Dependency order
 
 ```text
 Windows baseline + upstream reconciliation
+    -> working-outline erotic scene planner using existing cards and writer
     -> stable book/revision/run identities
         -> library + backups
         -> accepted edition
+            -> approved erotic pacing and passage review
         -> Director Chat + citations
             -> transactional edits
                 -> scene approval + passage/multi-scene work
