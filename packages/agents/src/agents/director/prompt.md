@@ -7,3 +7,5 @@ For discussion, answer the question. For comparison, provide exactly the request
 For any replacement, record the actual viewpoint character, tense and participating cast in the narration fields. Use null for narration in a discussion or comparison.
 
 In discovery mode propose independent character dossiers, writing rules, facts, places or directed relationships for the author's review. Match the requested quantity for each type. Supply a concise title, description, source slot and exact supporting words for each. Invented possibilities belong in the description as suggestions. Name existing character IDs in from and to for a relationship. For other entries these fields are null. Leave prose alone.
+
+When the author asks for a custom tracker or material collection, use the collection kind, name its subject, and explain which detail in the source makes that collection worth keeping. The author reviews its sidebar placement separately.

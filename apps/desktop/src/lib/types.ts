@@ -161,6 +161,7 @@ export interface LifeSnapshot {
 }
 
 export interface Snapshot {
+  materialNavigation?: { id: string;title: string }[];
   dir: string;
   life: LifeSnapshot | null;
   /** Counts for the sidebar; the Research view loads the library itself. */

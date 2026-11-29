@@ -8,9 +8,10 @@ import { Id, ResearchLibrary } from './schemas/index.js';
 import { paths } from './project.js';
 import type { GraphStore } from './store.js';
 import { fromYaml, hashValue, toYaml } from './util.js';
+import { worldCatalog } from './world.js';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
-const subject = z.object({ kind: z.enum(['character','scene','thread','event','fact','location']), id: Id });
+const subject = z.object({ kind: z.enum(['character','scene','thread','event','fact','location','world']), id: Id });
 const version = z.object({ object: hash, filename: z.string(), format: z.string(), extraction: z.enum(['text','document','pdf','description']),
   at: z.iso.datetime(), citation: PassageCitation });
 const attachment = z.object({ id: Id, subjects: z.array(subject), versions: z.array(version).min(1) });
@@ -37,7 +38,8 @@ export function attachmentSubjects(store: GraphStore) {
       [...p.threads.values()].map(c => ({ kind: 'thread',id: c.id,title: c.title })),
       p.timeline.events.map(e => ({ kind: 'event',id: e.id,title: e.description })),
       p.factGlossary.facts.map(e => ({ kind: 'fact',id: e.id,title: e.statement })),
-      p.locations.locations.map(e => ({ kind: 'location',id: e.id,title: e.name })));
+      p.locations.locations.map(e => ({ kind: 'location',id: e.id,title: e.name })),
+      worldCatalog(store.dir).entries.map(e => ({ kind: 'world',id: e.id,title: e.title })));
 }
 export function searchAttachments(store: GraphStore, query: string) {
   const needle = query.trim().slice(0,500);

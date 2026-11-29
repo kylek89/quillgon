@@ -419,6 +419,27 @@ try {
   await discoveries.getByRole('region',{ name: 'Voice guidance 1' }).getByRole('button',{ name: 'Add to book' }).click();
   await discoveries.getByText('Added to the book',{ exact: true }).waitFor();
   step('discovery review: declined a dossier and adopted a rule independently');
+  await page.getByRole('button',{ name: 'Book materials',exact: true }).click();
+  await page.getByText('Define a material type',{ exact: true }).click();
+  await page.getByLabel('Material type name').fill('Guilds');
+  await page.getByLabel('Field name',{ exact: true }).fill('Member count');
+  await page.getByLabel('Value type').selectOption('number');
+  await page.getByRole('button',{ name: 'Save material type' }).click();
+  await page.getByText('Material type saved.').waitFor();
+  await page.getByRole('button',{ name: 'New material entry' }).click();
+  await page.getByLabel('Entry title').fill('Lantern guild');await page.getByLabel('Member count').fill('7');
+  await page.getByRole('button',{ name: 'Save material entry' }).click();await page.getByText('Material entry saved.').waitFor();
+  await page.getByText('Sidebar placement',{ exact: true }).click();
+  await page.getByLabel('Reason for changing the sidebar').fill('Consult membership while drafting.');
+  await page.getByRole('button',{ name: 'Propose sidebar link' }).click();
+  if (await page.getByRole('navigation').getByRole('button',{ name: 'Guilds',exact: true }).count()) throw new Error('A proposed link changed navigation before acceptance.');
+  await page.getByRole('button',{ name: 'Accept sidebar change' }).click();
+  await page.getByRole('navigation').getByRole('button',{ name: 'Guilds',exact: true }).click();
+  await page.getByRole('button',{ name: 'Lantern guild',exact: true }).click();
+  await page.getByRole('button',{ name: 'Cite saved entry' }).click();
+  await page.getByRole('button',{ name: 'Read cited material' }).click();
+  await page.getByRole('region',{ name: 'Saved source' }).locator('mark').waitFor();
+  step('book materials: created a numeric field, reviewed a sidebar change and reopened the cited entry');
   const modelServer = http.createServer((req, res) => {
     res.writeHead(req.url === '/v1/models' && req.headers.authorization === 'Bearer fixture-browser-key' ? 200 : 400, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ data: [{ id: 'fixture-editor' }] }));

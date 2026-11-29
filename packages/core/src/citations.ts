@@ -7,6 +7,7 @@ import { atomicText } from './file-transaction.js';
 import type { GraphStore } from './store.js';
 import { canonical, sha } from './util.js';
 import { PassageCitation, SourceKind, SourceKey as sourceKey } from './source-fields.js';
+import { worldText } from './world.js';
 export { PassageCitation, SourceKind } from './source-fields.js';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -67,6 +68,7 @@ export function currentSource(store: GraphStore, kind: SourceText['kind'], key: 
   const p = store.project;
   function pack(title: string, passage: string, file = sourceFile(kind,key)): SourceText { return { kind,key,file,title,passage: normal(passage) }; }
   const scene = p.scenes.get(key);
+  if (kind === 'world') { const s = worldText(store.dir,key); return s ? pack(s.title,s.passage) : null; }
   if ((kind === 'scene' || kind === 'approved' || kind === 'card') && scene) {
     const file = sceneIdentity(store.dir,key)?.file ?? sourceFile('scene',key);
     return kind === 'card' ? pack(scene.card.title,JSON.stringify(scene.card,null,2),sourceFile('card',file)) :

@@ -151,6 +151,8 @@ export function Sidebar({ rail, onToggle }: { rail: boolean; onToggle: () => voi
         ))}
         <NavItem view="edits" label="Edit review" icon={FileText} current={route.view === 'edits'} onClick={() => go('edits')} />
         <NavItem view="director" label="Director Chat" icon={NotebookPen} current={route.view === 'director'} onClick={() => go('director')} />
+        <NavItem view="world" label="Book materials" icon={Library} current={route.view === 'world' && !route.id} onClick={() => go('world')} />
+        {project.materialNavigation?.map(t => <NavItem key={t.id} view="world" label={t.title} icon={FileText} current={route.view === 'world' && route.id === t.id} onClick={() => go('world',t.id)} />)}
       </nav>
       <div className="sidebar-foot">
         <NavItem view="activity" label="Book activity" icon={Activity} current={route.view === 'activity'} onClick={() => go('activity')} />
@@ -199,6 +201,7 @@ const TITLES: Record<View, string> = {
   activity: 'Book activity',
   edits: 'Edit review',
   director: 'Director Chat',
+  world: 'Book materials',
   notebook: 'Ghostwriter’s notebook',
   share: 'Before you share',
   revision: 'Revision',

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { editWorld,worldCatalog } from '@quillgon/core';
 import { unzipSync, strFromU8 } from 'fflate';
 import xml from 'xml-js';
 import { z } from 'zod';
@@ -49,6 +50,8 @@ export async function extractAttachment(filename: string, bytes: Buffer, descrip
   return { text: description.trim(),format,extraction: 'description' as const };
 }
 export function registerSourceRoutes(route: RegisterRoute) {
+  route('GET','/api/world',({ engine }) => worldCatalog(engine.store.dir));
+  route('PUT','/api/world',({ engine,body }) => editWorld(engine.store,body));
   route('GET','/api/sources',({ engine }) => ({ attachments: attachmentList(engine.store),subjects: attachmentSubjects(engine.store) }));
   route('GET','/api/sources/search',({ engine,query }) => searchAttachments(engine.store,query.get('q') ?? ''));
   route('POST','/api/sources/import',async ({ engine,body }) => {

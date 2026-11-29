@@ -9,6 +9,7 @@ import { paths, serialise } from './project.js';
 import { CharacterBio, CharacterVoice, StoryClaim } from './schemas/index.js';
 import type { GraphStore } from './store.js';
 import { slugify, toYaml } from './util.js';
+import { proposedCollection } from './world.js';
 
 type Proposed = Discovery & { citation: PassageCitation };
 const vote = z.object({ state: z.enum(['accepted','rejected']),reason: z.string().max(2000).default('') });
@@ -31,6 +32,8 @@ export async function decideDiscovery(store: GraphStore,turn: string,index: numb
     if (!id) throw new Error('Give this suggestion a usable name.');
     entity = id;
     switch (entry.kind) {
+      case 'collection':
+        files.push(proposedCollection(store.dir,entry.title,entry.description)); break;
       case 'character':
         if ([...p.characters.values()].some(c => c.id === id || [c.bio.name,...c.bio.aliases].some(n => n.toLowerCase() === entry.title.toLowerCase())) ||
           [paths.bio(id),paths.voice(id),paths.state(id)].some(f => currentFile(store.dir,f) !== null)) throw new Error('A character already uses that name or identity.');

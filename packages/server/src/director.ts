@@ -1,7 +1,7 @@
 import { chatPins, directBook, directorDraft, directorTurns, planningChoices, recordPlanningChoice, saveDirectorDraft, validateDirectorRequest } from '@quillgon/core';
 import { z } from 'zod';
 import type { RegisterRoute } from './routes.js';
-import { decideDiscovery,discoveryDecision } from '@quillgon/core';
+import { decideDiscovery,discoveryDecision,worldCatalog } from '@quillgon/core';
 
 export function registerDirectorRoutes(route: RegisterRoute) {
   route('GET','/api/director',({ engine }) => {
@@ -15,6 +15,7 @@ export function registerDirectorRoutes(route: RegisterRoute) {
         ...p.factGlossary.facts.map(f => ({ kind: 'fact',key: f.id,title: f.statement })),
         ...p.timeline.events.map(e => ({ kind: 'event',key: e.id,title: e.description })),
         ...p.research.sources.map(e => ({ kind: 'material',key: e.id,title: e.title })),
+        ...worldCatalog(s.dir).entries.map(e => ({ kind: 'world',key: e.id,title: e.title })),
         ...s.listReports().filter(f => /^[\w.-]+\.(?:md|json|txt|yaml)$/.test(f)).map(f => ({ kind: 'report',key: f,title: f }))] };
   });
   route('PUT','/api/director/draft',({ engine,body }) => {

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { worldCatalog } from '@quillgon/core';
 import {
   costSummary,
   latestReaderReport,
@@ -62,6 +63,7 @@ export async function projectSnapshot(engine: Engine) {
 
   return {
     dir: store.dir,
+    materialNavigation: worldCatalog(store.dir).types.filter(t => t.sidebar).map(t => ({ id: t.id,title: t.title })),
     mode: suiteMode(store),
     dictation: voiceStatus(p),
     book: p.book,

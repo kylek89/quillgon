@@ -54,7 +54,7 @@ export class OfflineSuite implements AgentSuite {
       for (const [key,count] of Object.entries(requested)) for (let n = 0; n < count; n++) {
         const kind = key as DiscoveryKind, e = evidence[n % evidence.length];
         const title = kind === 'character' ? names[n] ?? ['Avery Holt','Rowan Vale','Ellis Reed','Casey Moss','Jules Lane','Emery West','Arden Bell','Robin Shore'][n] :
-          kind === 'rule' ? 'Voice guidance ' + (n+1) : kind === 'place' ? 'Proposed setting ' + (n+1) : kind === 'relationship' ? 'Attitude ' + (n+1) : 'Observation ' + (n+1);
+          kind === 'collection' ? 'Story tracker ' + (n+1) : kind === 'rule' ? 'Voice guidance ' + (n+1) : kind === 'place' ? 'Proposed setting ' + (n+1) : kind === 'relationship' ? 'Attitude ' + (n+1) : 'Observation ' + (n+1);
         const description = kind === 'rule' ? ['Give each speaker one recognizable verbal habit.','Let unanswered questions carry tension.','Ground the scene in one concrete action.'][n%3] :
           kind === 'character' ? 'Possible character for this passage. Supporting words: ' + e.quote : e.quote;
         discoveries.push({ kind,title,description,from: kind === 'relationship' ? i.target?.cast[0] ?? null : null,

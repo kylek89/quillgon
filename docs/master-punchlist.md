@@ -28,7 +28,7 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 
 ## D. Director, sources, and edits
 
-- [ ] QG-EP-008. Add book-wide Director Chat with persistent drafts, attachments, exact targeting, and schema-validated actions. Reopen and blend older planning choices.
+- [x] QG-EP-008. Add book-wide Director Chat with persistent drafts, attachments, exact targeting, and schema-validated actions. Reopen and blend older planning choices.
 - [ ] QG-EP-009. Cite file revisions and exact spans throughout chat, reports, and call details. Reopen the assessed text after edits or moves.
 - [x] QG-EP-010. Review and atomically apply independent groups, reject stale bases, preserve concurrent author edits, and recover interrupted writes.
 - [ ] QG-EP-011. Search passages, aliases, settings, commands, reports and history. Restore filters, focus, chart point, and composer on Back.
@@ -75,6 +75,8 @@ The fork develops on `fork/implementation` and promotes verified commits to `sta
 GitHub confirmed `stable` as the fork's default branch. The six-commit integration at `f8f93e2` was promoted after [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46222193806) passed.
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
+
+- Director discoveries and dialogue comparisons passed 349 Docker tests, all three browser workflows and [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46228809333). The author requested two dossiers and one rule, accepted the first dossier, declined the second and adopted the rule independently. A test cast of 180 received distinct editable starting voices, including characters that initially drew the same combination. The release reached stable.
 
 - Scene approval and scoped direction passed 347 Docker tests and all three browser workflows. A later-chapter experiment stayed out of the approved export until acceptance. Revising the speaker’s starting voice made the old approval stale, and opening the old experiment still showed her earlier voice. A flashback used the approved Day 2 passage and excluded Day 10, a newer working rewrite and a later conversation. [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46228503682) passed all four jobs.
 

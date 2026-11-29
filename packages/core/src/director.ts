@@ -16,6 +16,7 @@ import type { GraphStore } from './store.js';
 import { hashValue, wordCount } from './util.js';
 import { segments } from './text.js';
 import { Discovery, requestedDiscoveries } from './discovery-fields.js';
+import { visibleWorld } from './world.js';
 
 const natural = z.number().int().nonnegative();
 const target = z.object({ scene: z.string().min(1).max(250),direction: z.string().max(3000).default(''),start: natural.optional(),end: natural.optional(),
@@ -139,7 +140,9 @@ export async function directBook(engine: Engine, raw: unknown, trace: Trace) {
         throw new Error('The scene is locked.');
       const boundary = t && (card?.start_policy || store.book.start_policy) ? storyStart(store.project,t.scene).receipt : null;
       const earlier = boundary ? (boundary.from && boundary.policy.usePassage ? [boundary.from.scene] : []) : t && card ? preceding(store,t.scene,card.pov) : [];
+      const allowedWorld = t ? new Set(visibleWorld(store,t.scene).map(e => e.id)) : null;
       const permitted = (c: PassageCitation) => boundary ? c.kind === 'approved' && earlier.includes(c.key) && c.revision === boundary.from?.revision :
+        c.kind === 'world' && allowedWorld ? allowedWorld.has(c.key) :
         !t || !['scene','approved','card'].includes(c.kind) || earlier.includes(c.key);
       const shared = pins.filter(permitted);
       if (request.topic) {
