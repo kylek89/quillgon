@@ -379,7 +379,8 @@ export class Pipeline {
 
   // ---------------------------------------------------------------- 5. prose
 
-  async writeScene(sceneId: string, opts: { style?: boolean; progress?: Progress; commit?: boolean } = {}): Promise<WriteResult> {
+  async writeScene(sceneId: string, opts: { style?: boolean; progress?: Progress; commit?: boolean;
+    beforeSave?: () => void; beforeApply?: (extraction: ExtractionResult) => void } = {}): Promise<WriteResult> {
     const progress = opts.progress ?? (() => undefined);
     const scene = this.store.scene(sceneId);
     const ok = canGenerate(scene);
@@ -394,9 +395,11 @@ export class Pipeline {
       style = r.report;
       recordStyleReport(this.store, sceneId, r.report);
     }
+    opts.beforeSave?.();
     this.store.saveProse(sceneId, prose, 'generated', { status: 'draft' });
     progress('extract', 'Reading the prose back into the graph');
     const extraction = await runExtraction(this.store, this.agents, sceneId);
+    opts.beforeApply?.(extraction);
     applyExtraction(this.store, extraction);
     if (opts.commit !== false) await this.store.commit(`Write ${sceneId} "${scene.card.title}"`);
     return { scene: sceneId, words: this.store.scene(sceneId).prose!.meta.word_count, style, extraction, needs_decision: out.needs_decision };
@@ -411,8 +414,12 @@ export class Pipeline {
       results.push(await this.writeScene(sid, { ...opts, commit: false }));
     }
     await this.store.commit(`Write chapter ${ch.title || chapterId}`);
-    if (sceneOrder(this.p).every((s) => this.store.scene(s).prose)) this.advance('complete');
+    this.finishDraft();
     return results;
+  }
+
+  finishDraft() {
+    if (sceneOrder(this.p).every((s) => this.store.scene(s).prose)) this.advance('complete');
   }
 
   /** Regenerate prose: 'fresh' rewrites from the card; 'minimal' changes only what the card change needs. */

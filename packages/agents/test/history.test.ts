@@ -89,11 +89,11 @@ describe('minimal regeneration', () => {
 });
 
 describe('opening an existing repository', () => {
-  it('adds the index and exports to .gitignore', async () => {
+  it('keeps indexes, exports and activity receipts out of manuscript commits', async () => {
     const dir = copyFixture();
     fs.writeFileSync(path.join(dir, '.gitignore'), 'notes/\n');
     execFileSync('git', ['init', '-q'], { cwd: dir });
     GraphStore.open(dir, { memoryIndex: true }).close();
-    expect(read(dir, '.gitignore')).toBe('notes/\n.engine/\nexport/\n');
+    expect(read(dir, '.gitignore')).toBe('notes/\n.engine/\nexport/\nruns/jobs/\n');
   });
 });

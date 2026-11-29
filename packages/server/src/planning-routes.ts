@@ -1,3 +1,4 @@
+import { draftPlan, draftWork } from './activity.js';
 import { Engine } from '@quillgon/core';
 import { type RegisterRoute } from './routes.js';
 
@@ -32,16 +33,9 @@ export function registerPlanningRoutes(r: RegisterRoute) {
   r('POST', '/api/pipeline/propose-cards', ({ engine, body, server }) => server.job('cards', () => pl(engine).proposeCards(body.chapter)));
   r('POST', '/api/pipeline/pick-cards', async ({ engine, body }) => ({ scenes: await pl(engine).pickCards(body.chapter, Number(body.index)) }));
   r('POST', '/api/pipeline/default-cards', ({ engine, server }) => server.job('cards', (progress) => pl(engine).defaultCards(progress)));
-  r('POST', '/api/pipeline/write-chapter', ({ engine, body, server }) => server.job('write', (progress) => pl(engine).writeChapter(body.chapter, { progress }).then((r) => r.map((x) => ({ scene: x.scene, words: x.words, contradictions: x.extraction.contradictions.length })))));
+  r('POST', '/api/pipeline/write-chapter', ({ engine, body, server }) =>
+    server.job('write', draftWork(engine), { plan: draftPlan(engine, String(body.chapter)) }));
   r('POST', '/api/pipeline/write-all', ({ engine, server }) =>
-    server.job('write', async (progress) => {
-      const out: { scene: string; words: number }[] = [];
-      for (const ch of pl(engine).chapters()) {
-        if (ch.scenes.every((s) => engine.store.scene(s).prose)) continue;
-        for (const r of await pl(engine).writeChapter(ch.id, { progress })) out.push({ scene: r.scene, words: r.words });
-      }
-      return out;
-    }),
-  );
+    server.job('write', draftWork(engine), { plan: draftPlan(engine) }));
   r('POST', '/api/pipeline/approve', async ({ engine, body }) => (pl(engine).approve(body.scenes), await engine.store.commit(`Approve ${body.scenes.join(', ')}`), { ok: true }));
 }

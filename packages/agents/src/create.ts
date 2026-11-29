@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { AgentSuite, GraphStore } from '@quillgon/core';
+import { traceCall, type AgentSuite, type GraphStore } from '@quillgon/core';
 import { ModelAdapter } from './adapter/structured.js';
 import { AnthropicBackend } from './adapter/anthropic.js';
 import { OpenAICompatibleBackend } from './adapter/openai.js';
@@ -28,7 +28,16 @@ export function suiteMode(store: GraphStore): 'offline' | 'live' {
  * there, so swapping providers is config. Every call's cost goes to reports/costs.jsonl.
  */
 export function createSuite(store: GraphStore, opts: CreateOptions = {}): AgentSuite {
-  if (!opts.replay && suiteMode(store) === 'offline') return new OfflineSuite();
+  if (!opts.replay && suiteMode(store) === 'offline') {
+    return new Proxy(new OfflineSuite(), {
+      get(suite, key, receiver) {
+        const member = Reflect.get(suite, key, receiver);
+        if (typeof key !== 'string' || typeof member !== 'function') return member;
+        return (...args: unknown[]) => traceCall({ agent: key, provider: 'offline', model: 'offline', request: args[0] },
+          () => member.apply(suite, args));
+      },
+    });
+  }
   const wrap = (b: Backend): Backend => {
     if (opts.replay) return new RecordReplayBackend(path.resolve(opts.replay), 'replay');
     if (opts.record) return new RecordReplayBackend(path.resolve(opts.record), 'record', b);

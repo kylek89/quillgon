@@ -3,7 +3,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
   GuideSettings,
@@ -36,16 +36,7 @@ import { registerStyleRoutes } from './style-routes.js';
 import { registerEditorialRoutes } from './editorial-routes.js';
 import { registerHistoryRoutes } from './history-routes.js';
 
-interface Job {
-  id: string;
-  name: string;
-  state: 'running' | 'done' | 'error';
-  stage: string;
-  detail: string;
-  result?: unknown;
-  error?: string;
-  started: number;
-}
+import { Activity, journalFor, registerActivityRoutes, type JobOptions, type JobWork } from './activity.js';
 
 const bookHome = () => process.env.QUILLGON_BOOK_HOME || os.homedir();
 const recentFile = () => path.join(bookHome(), '.quillgon', 'recent.json');
@@ -76,7 +67,7 @@ export class NovelServer {
   engine: Engine | null = null;
   private routes: { method: string; pattern: RegExp; keys: string[]; handler: Handler; open: boolean }[] = [];
   private clients = new Set<http.ServerResponse>();
-  private jobs = new Map<string, Job>();
+  readonly activity = new Activity();
   private watcher: fs.FSWatcher | null = null;
   private quietUntil = 0;
   private reloadTimer: NodeJS.Timeout | null = null;
@@ -159,7 +150,7 @@ export class NovelServer {
   private watch(dir: string) {
     try {
       this.watcher = fs.watch(dir, { recursive: true }, (_ev, file) => {
-        if (!file || /^(\.engine|\.git|reports|audio)[\\/]?/.test(String(file))) return;
+        if (!file || /^(\.engine|\.git|reports|audio|runs)[\\/]?/.test(String(file))) return;
         if (Date.now() < this.quietUntil) return;
         if (this.reloadTimer) clearTimeout(this.reloadTimer);
         this.reloadTimer = setTimeout(() => this.externalReload(String(file)), 300);
@@ -192,48 +183,23 @@ export class NovelServer {
   }
 
   /** Run a long operation in the background; progress and completion go out over SSE. */
-  job(name: string, fn: (progress: (stage: string, detail?: string) => void) => Promise<unknown>, opts: { queue?: boolean } = {}): { job: string } {
-    const id = `${name}-${randomUUID().slice(0, 8)}`;
-    // Store jobs share one store, index and repo, so they queue; independent ones (queue: false) don't.
-    const inQueue = opts.queue !== false;
-    const queued = inQueue && this.active > 0;
-    const job: Job = { id, name, state: 'running', stage: queued ? 'queued' : 'starting', detail: queued ? 'Waiting for the current job to finish' : '', started: Date.now() };
-    this.jobs.set(id, job);
-    if (inQueue) this.active++;
-    this.broadcast('job', job);
-    const progress = (stage: string, detail = '') => {
-      job.stage = stage;
-      job.detail = detail;
-      this.broadcast('job', job);
-    };
-    const run = inQueue
-      ? this.queue.then(() => {
-          if (queued) progress('starting');
-          return fn(progress);
-        })
-      : Promise.resolve().then(() => fn(progress));
-    if (inQueue) this.queue = run.catch(() => undefined);
-    run
-      .then((result) => {
-        job.state = 'done';
-        job.result = result;
-      })
-      .catch((e: Error) => {
-        job.state = 'error';
-        job.error = e.message;
-      })
-      .finally(() => {
-        if (inQueue) this.active--;
-        this.broadcast('job', job);
+  job(name: string, work: JobWork, options: JobOptions = {}): { job: string } {
+    if (!this.engine) throw new HttpError(409, 'Open a book before starting work.');
+    const queued = options.queue !== false;
+    const task = this.activity.create(journalFor(this.engine), name, queued && this.active > 0, options, work,
+      data => this.broadcast('job', data));
+    if (queued) {
+      this.active++;
+      this.queue = this.queue.then(task.execute).finally(() => {
+        this.active--;
         if (!this.active && this.pendingReload) {
           const file = this.pendingReload;
           this.pendingReload = null;
           this.externalReload(file);
         }
-        // Keep finished jobs a while for late pollers.
-        setTimeout(() => this.jobs.delete(id), 10 * 60_000).unref();
-      });
-    return { job: id };
+      }).catch(error => console.error('Could not update run receipt', error));
+    } else void Promise.resolve().then(task.execute).catch(error => console.error('Could not update run receipt', error));
+    return { job: task.id };
   }
 
   // ------------------------------------------------------------------ routing
@@ -358,6 +324,7 @@ export class NovelServer {
     const r = this.route.bind(this);
     registerEncounterRoutes(r);
     registerEditionRoutes(r);
+    registerActivityRoutes(r, bookHome);
     registerChronologyRoutes(r);
     registerVersionRoutes(r);
     registerArchiveRoutes(r, bookHome);
@@ -415,7 +382,6 @@ export class NovelServer {
       },
       true,
     );
-    r('GET', '/api/jobs/:id', ({ params, server }) => server.jobs.get(params.id) ?? { id: params.id, state: 'gone' }, true);
 
     r('GET', '/api/project', ({ engine }) => projectSnapshot(engine));
     r('POST', '/api/reload', ({ engine, server }) => (server.assertIdle('reload'), engine.store.reload(), { ok: true }));
@@ -429,7 +395,7 @@ export class NovelServer {
       if (!parsed.success) throw new HttpError(422, 'Invalid cover options', parsed.error.issues);
       const available = coverAvailability(engine.store.project);
       if (!available.ready) throw new HttpError(409, available.reason!);
-      if ([...server.jobs.values()].some(j => j.name === 'cover' && j.state === 'running')) throw new HttpError(409, 'A cover is already being generated.');
+      if (server.activity.hasActive('cover')) throw new HttpError(409, 'A cover is already being generated.');
       // Capture this project's data before starting: opening another book cannot redirect the result.
       const project = structuredClone(engine.store.project);
       // Reads a snapshot and writes only covers/: it need not wait for (or hold up) store jobs.

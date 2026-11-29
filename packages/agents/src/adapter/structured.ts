@@ -1,5 +1,5 @@
 import { z, type ZodType } from 'zod';
-import { DEFAULT_MODELS, type Book, type ModelConfig, type ModelTier } from '@quillgon/core';
+import { DEFAULT_MODELS, traceCall, type Book, type ModelConfig, type ModelTier } from '@quillgon/core';
 import type { Backend, Message, RawRequest, RawResponse, UsageRecord, WebSource } from './types.js';
 import { BackendError, RefusalError, SchemaFailure } from './types.js';
 import { stripInventedNulls } from './schema.js';
@@ -120,7 +120,9 @@ export class ModelAdapter {
   private async call(backend: Backend, req: RawRequest): Promise<RawResponse> {
     for (let n = 0; ; n++) {
       try {
-        return await backend.call(req);
+        const { config, ...request } = req;
+        return await traceCall({ agent: req.schemaName, provider: config.provider, model: config.model, request },
+          () => backend.call(req), res => ({ model: res.model, inputTokens: res.inputTokens, outputTokens: res.outputTokens }));
       } catch (e) {
         if (n >= this.retries || !isTransient(e)) throw e;
         const base = Math.min(60_000, this.backoff * 4 ** n);

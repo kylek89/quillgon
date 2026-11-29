@@ -211,7 +211,7 @@ export interface SceneDetail {
 export interface Job {
   id: string;
   name: string;
-  state: 'running' | 'done' | 'error' | 'gone';
+  state: 'running' | 'done' | 'error' | 'gone' | 'paused' | 'cancelled' | 'interrupted';
   stage: string;
   detail: string;
   result?: unknown;

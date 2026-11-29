@@ -20,6 +20,7 @@ import { RevisionReview } from './views/revision';
 import { TimelineView } from './views/timeline';
 import { StoryTimeline } from './views/story-timeline';
 import { StoryEvidence } from './views/story-evidence';
+import { BookActivity } from './views/book-activity';
 import { ReadingCopy } from './views/reading-copy';
 import { NotebookView } from './views/notebook';
 import { ShareView } from './views/share';
@@ -79,6 +80,8 @@ function Shell() {
         return project.life ? <TimelineView /> : <StoryTimeline key={project.dir} />;
       case 'evidence':
         return <StoryEvidence key={project.dir + (route.id ?? '')} character={route.id} />;
+      case 'activity':
+        return <BookActivity key={project.dir} id={route.id} />;
       case 'notebook':
         return project.life ? <NotebookView /> : <Dashboard />;
       case 'share':

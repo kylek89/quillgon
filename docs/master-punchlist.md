@@ -76,6 +76,8 @@ GitHub confirmed `stable` as the fork's default branch. The six-commit integrati
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
 
+- Batch C, book activity. Docker passed 334 offline tests, both type checks, zero-warning lint, the scale check and all three browser workflows. The recovery test killed the actual server after it saved the second passage, reopened the known run and finished extraction with exactly two writer calls for two scenes. A restored archive retained the completed run and its model requests. Chromium confirmed that completing a reader run leaves the question being typed on another screen in place and focused. Native Windows also passed the process-kill test.
+
 - Windows and Linux passed all four jobs for [publication with long Windows paths](https://github.com/kylek89/quillgon/actions/runs/46225152423) and [story evidence](https://github.com/kylek89/quillgon/actions/runs/46225274495). Both releases reached the stable branch.
 
 - Batch E, sourced beliefs and directed relationships. Docker passed 332 offline tests, both type checks, zero-warning lint and the 96-scene scale check. Chromium recorded a belief, opened its exact approved words and checked first disclosure. A later replacement preserved the conflicting earlier belief and the opposite relationship direction. A Day 4 flashback excluded the change on Day 10. New drafts, minimal rewrites and ripple revisions use the cast and viewpoint at their scene.

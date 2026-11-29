@@ -4,7 +4,7 @@ import type { Job, Snapshot } from './types';
 import { allowUnload, describeUnsaved, flushUnsaved, installUnloadGuard, unsavedChanges } from './unsaved';
 import { useConfirm } from '../components/confirm';
 
-export type View = 'dashboard' | 'build' | 'outline' | 'scene' | 'ripple' | 'threads' | 'characters' | 'reader' | 'covers' | 'history' | 'settings' | 'sessions' | 'timeline' | 'notebook' | 'share' | 'revision' | 'research' | 'library' | 'reading' | 'evidence';
+export type View = 'dashboard' | 'build' | 'outline' | 'scene' | 'ripple' | 'threads' | 'characters' | 'reader' | 'covers' | 'history' | 'settings' | 'sessions' | 'timeline' | 'notebook' | 'share' | 'revision' | 'research' | 'library' | 'reading' | 'evidence' | 'activity';
 export interface Route {
   view: View;
   id?: string;
@@ -107,6 +107,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const refreshSequence = useRef(0);
   const loadedDirectory = useRef<string | null>(null);
+  const loadedBook = useRef<string | null>(null);
+  const jobOrigins = useRef(new Map<string, string>());
   const refresh = useCallback(async () => {
     const request = ++refreshSequence.current;
     try {
@@ -115,11 +117,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (health.open !== loadedDirectory.current) {
         setProject(null);
         loadedDirectory.current = null;
+        loadedBook.current = null; setJobs([]); jobOrigins.current.clear();
       }
       setOpenDir(health.open);
       const snapshot = health.open ? await get<Snapshot>('/project') : null;
       if (request !== refreshSequence.current) return;
       loadedDirectory.current = health.open;
+      loadedBook.current = snapshot?.book.book_id ?? null;
       setProject(snapshot);
     } catch (error) {
       if (request === refreshSequence.current) toast({ kind: 'error', message: 'Could not refresh the writing desk', detail: errorMessage(error) });
@@ -149,6 +153,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     window.addEventListener('hashchange', onHash);
     const off = subscribe((type, data) => {
       if (type === 'job') {
+        if (data.book && data.book !== loadedBook.current) return;
+        if (data.state === 'running') {
+          if (!jobOrigins.current.has(data.id)) jobOrigins.current.set(data.id, location.hash);
+        } else {
+          const origin = jobOrigins.current.get(data.id); jobOrigins.current.delete(data.id);
+          if (origin !== undefined && origin !== location.hash && data.state === 'done')
+            toast({ kind: 'success', message: data.name + ' completed', detail: 'Saved in Book activity.' });
+        }
         setJobs((js) => {
           const rest = js.filter((j) => j.id !== data.id);
           return data.state === 'running' ? [...rest, data] : rest;
@@ -164,7 +176,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       off();
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
     };
-  }, [refresh, confirmLeave]);
+  }, [refresh, confirmLeave, toast]);
+
+  useEffect(() => {
+    if (!openDir) return;
+    let live = true;
+    const recover = async () => {
+      const known = await get<Job[]>('/activity');
+      if (live) setJobs(known.filter(j => j.state === 'running'));
+    };
+    void recover().catch(() => undefined);
+    const off = subscribe(type => { if (type === 'reconnected') void recover().catch(() => undefined); });
+    return () => { live = false; off(); };
+  }, [openDir]);
 
   const go = useCallback(
     (r: Route | View, id?: string) => {
