@@ -162,9 +162,9 @@ export class BookLibrary {
     this.syncPositions();
   }
 
-  move(id: string, direction: -1 | 1) {
+  move(id: string, direction: -1 | 1, standaloneOnly = false) {
     this.db.transaction(() => {
-      const active = this.books().filter(b => !b.trashed);
+      const active = this.books().filter(b => !b.trashed && (!standaloneOnly || !b.series));
       const index = active.findIndex(b => b.id === id);
       if (index < 0) throw new Error('Choose a book on the shelf.');
       const next = active[index + direction];
@@ -265,3 +265,5 @@ export class BookLibrary {
   }
 }
 export type LibraryView = ReturnType<BookLibrary['view']>;
+export type LibraryCard = LibraryView['books'][number] & { premise: string; cover: string | null };
+export type LibraryShelf = Omit<LibraryView, 'books'> & { books: LibraryCard[] };

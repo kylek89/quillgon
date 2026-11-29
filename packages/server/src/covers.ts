@@ -73,11 +73,11 @@ export function adoptLegacyCovers(dir:string) {
   }
   return added;
 }
-export function listCovers(dir: string): Cover[] {
+export function listCovers(dir: string, artwork = artworkCatalog(dir)): Cover[] {
   const byId = new Map(legacyCovers(dir).map(c => [c.id,c]));
-  for (const a of artworkCatalog(dir).assets.filter(a => a.kind === 'cover')) for (const v of a.versions) {
-    if (a.archived) { byId.delete(v.id); continue; }
-    if (v.available && !byId.has(v.id)) byId.set(v.id, { id:v.id, title:a.title, created:v.at,
+  for (const a of artwork.assets.filter(a => a.kind === 'cover')) for (const v of a.versions) {
+    if (a.archived || !v.available) { byId.delete(v.id); continue; }
+    if (!byId.has(v.id)) byId.set(v.id, { id:v.id, title:a.title, created:v.at,
       model:v.receipt?.model ?? 'Imported', prompt:v.receipt?.prompt ?? v.brief, options:CoverOptions.parse({direction:v.brief.slice(0,3000)}) });
   }
   return [...byId.values()].sort((a, b) => b.created.localeCompare(a.created));

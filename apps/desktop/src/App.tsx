@@ -51,7 +51,7 @@ function Shell() {
   if (!project)
     return (
       <>
-        <Welcome />
+        {route.view === 'library' ? <LibraryPage /> : <Welcome />}
         <Toasts />
       </>
     );

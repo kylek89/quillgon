@@ -11,10 +11,12 @@ export type PublicationFormat = z.infer<typeof PublicationFormat>;
 export const publicationTypes = { md: 'text/markdown; charset=utf-8', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', epub: 'application/epub+zip', pdf: 'application/pdf' };
 const settings = 'edition/publication.json';
 const hash = (v: string | Buffer) => createHash('sha256').update(v).digest('hex');
+export function savedPublication(dir: string) {
+  const filename = path.join(dir, settings);
+  return fs.existsSync(filename) ? PublicationMetadata.parse(JSON.parse(fs.readFileSync(filename, 'utf8'))) : null;
+}
 export function publicationSettings(store: GraphStore) {
-  const filename = path.join(store.dir, settings);
-  return fs.existsSync(filename) ? PublicationMetadata.parse(JSON.parse(fs.readFileSync(filename, 'utf8')))
-    : PublicationMetadata.parse({ title: store.book.title, front: store.book.kind === 'novel' ? '' : store.readReport('authors-note.md')?.trim() ?? '' });
+  return savedPublication(store.dir) ?? PublicationMetadata.parse({ title: store.book.title, front: store.book.kind === 'novel' ? '' : store.readReport('authors-note.md')?.trim() ?? '' });
 }
 export function selectedCoverChange(store: GraphStore, version: string) {
   const filename = path.join(store.dir,settings);

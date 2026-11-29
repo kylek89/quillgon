@@ -1,9 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadProject } from '@quillgon/core';
+import { BookLibrary, GraphStore, loadProject, artworkCatalog, editArtwork } from '@quillgon/core';
 import { copyFixture } from '../../core/test/helpers.js';
 import { COVER_MODEL, CoverOptions, coverAvailability, coverImage, coverPrompt, generateCover, listCovers } from '../src/covers.js';
+
+import { libraryShelf } from '../src/bookshelf.js';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGo0AAAAASUVORK5CYII=', 'base64');
 function project() {
@@ -50,6 +53,21 @@ describe('book covers', () => {
     expect(first.id).not.toBe(second.id);
     expect(listCovers(p.dir)).toHaveLength(2);
     expect(coverImage(p.dir, first.id)).toEqual(png);
+    const library = new BookLibrary(fs.mkdtempSync(path.join(os.tmpdir(), 'quillgon-shelf-')));
+    const store = GraphStore.open(p.dir, { noIndex: true });
+    try {
+      library.register(store);
+      store.saveIntent({ ...store.project.intent, premise: 'A tide report is missing. The harbour closes.' });
+      store.saveIdea({ ...store.project.idea, logline: 'A daughter investigates a missing tide report.' });
+      const card = () => libraryShelf(library).books[0];
+      expect(card()).toMatchObject({ premise: 'A daughter investigates a missing tide report.', cover: second.id });
+      fs.mkdirSync(path.join(p.dir, 'edition'), { recursive: true });
+      fs.writeFileSync(path.join(p.dir, 'edition/publication.json'), JSON.stringify({ title: store.book.title, cover: first.id }));
+      expect(card().cover).toBe(first.id);
+      editArtwork(p.dir, { action: 'archive', id: first.id, archived: true, basis: artworkCatalog(p.dir).basis });
+      fs.writeFileSync(path.join(p.dir, 'idea.yaml'), 'unclosed: [');
+      expect(card()).toMatchObject({ premise: 'A tide report is missing.', cover: second.id });
+    } finally { store.close(); library.close(); }
     const [url, init] = request.mock.calls[0];
     expect(url).toBe('https://example.invalid/v1/images/generations');
     expect(JSON.parse(init.body)).toMatchObject({ model: COVER_MODEL, n: 1, size: '1600x2560', output_format: 'png', quality: 'high' });

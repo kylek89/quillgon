@@ -13,6 +13,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.env.QUILLGON_OFFLINE = '0';
 process.env.OPENAI_API_KEY = 'mock-cover-key';
 process.env.OPENAI_BASE_URL = 'https://covers-test.invalid/v1';
+process.env.QUILLGON_BOOK_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'quillgon-cover-shelf-'));
 const dir = copyFixture();
 const server = new NovelServer({ staticDir: path.join(root, 'apps/desktop/dist') });
 server.open(dir);
@@ -88,6 +89,29 @@ try {
   await page.screenshot({ path: screenshot, fullPage: true });
   assert.deepEqual(errors, []);
   console.log(`Cover flow passed: automatic and custom generation, persistence, preview, thumbnail and PNG download. Screenshot: ${screenshot}`);
+  const source = server.engine!.store;
+  const bookId = source.book.book_id!, title = source.book.title;
+  source.saveIdea({ ...source.project.idea, logline: 'A false tide report draws a daughter home.' });
+  server.open(copyFixture());
+  server.engine!.store.updateBook({ title: 'Another manuscript' });
+  await page.goto(base + '/#/library');
+  const card = page.getByRole('article', { name: title, exact: true });
+  await card.getByText('A false tide report draws a daughter home.', { exact: true }).waitFor();
+  const thumbnail = card.locator('img');
+  await thumbnail.evaluate(async img => { await img.decode(); });
+  const src = new URL((await thumbnail.getAttribute('src'))!, base);
+  assert.ok(src.pathname.startsWith('/api/library/' + bookId + '/covers/'));
+  assert.equal((await originalFetch(base + src.pathname)).status, 401);
+  assert.equal((await originalFetch(src.href.replace(bookId, server.engine!.store.book.book_id!))).status, 404);
+  assert.equal(await page.getByRole('article', { name: 'Another manuscript', exact: true }).locator('img').count(), 0);
+  assert.equal(server.engine!.store.book.title, 'Another manuscript');
+  server.unloadBook();
+  await page.reload();
+  await card.getByText('A false tide report draws a daughter home.', { exact: true }).waitFor();
+  await thumbnail.evaluate(async img => { await img.decode(); });
+  assert.ok(!server.engine);
+  console.log('Library displayed the closed book’s cover and premise with another manuscript open and from a cold start.');
+
 } finally {
   globalThis.fetch = originalFetch;
   await browser.close();

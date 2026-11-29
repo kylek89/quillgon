@@ -274,7 +274,7 @@ export class NovelServer {
     const given = req.headers[TOKEN_HEADER];
     // EventSource, <img> and download links cannot set headers, so the event stream and
     // cover images (read-only GETs) also accept ?token=.
-    const queryToken = req.method === 'GET' && (url.pathname === '/api/events' || /^\/api\/(?:covers|artwork)\/[^/]+\/image$/.test(url.pathname) || /^\/api\/sessions\/[^/]+\/audio\/[^/]+$/.test(url.pathname));
+    const queryToken = req.method === 'GET' && (url.pathname === '/api/events' || /^\/api\/(?:covers|artwork|library\/[^/]+\/covers)\/[^/]+\/image$/.test(url.pathname) || /^\/api\/sessions\/[^/]+\/audio\/[^/]+$/.test(url.pathname));
     const token = typeof given === 'string' ? given : queryToken ? url.searchParams.get('token') : null;
     if (!this.tokenMatches(token)) return send(res, 401, { error: 'missing or invalid API token' });
 

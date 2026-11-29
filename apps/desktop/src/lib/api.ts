@@ -12,6 +12,8 @@ const TOKEN = document.querySelector<HTMLMetaElement>('meta[name="quillgon-token
 /** Images and downloads cannot send headers, so cover URLs carry the token as a query parameter. */
 export const coverImageUrl = (id: string, download = false) => `${BASE}/api/covers/${encodeURIComponent(id)}/image?token=${encodeURIComponent(TOKEN)}${download ? '&download=1' : ''}`;
 
+export const libraryCoverUrl = (book: string, cover: string) => `${BASE}/api/library/${encodeURIComponent(book)}/covers/${encodeURIComponent(cover)}/image?token=${encodeURIComponent(TOKEN)}`;
+
 export const artworkImageUrl = (id:string) => `${BASE}/api/artwork/${encodeURIComponent(id)}/image?token=${encodeURIComponent(TOKEN)}`;
 
 /** A kept interview recording; <audio> cannot send headers either. */

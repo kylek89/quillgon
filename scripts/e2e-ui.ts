@@ -739,8 +739,7 @@ try {
     process.env.QUILLGON_OFFLINE = '1';
     await page.getByRole('button', { name: 'Library', exact: true }).click();
     const books = page.getByRole('region', { name: 'Library', exact: true });
-    await books.getByLabel('Book', { exact: true }).selectOption(proj.book.book_id);
-    await books.getByRole('button', { name: 'Open selected book' }).click();
+    await books.getByRole('button', { name: 'Open The Glasshouse', exact: true }).click();
     await page.getByRole('heading', { name: 'The Glasshouse', exact: true }).waitFor();
     if ((await api('/providers')).assigned.default.primary !== shared.default.primary) throw new Error('Reopened book lost its shared connection');
     step('shared models: generated Ideas in a new book and kept the same connection in an existing book');
@@ -748,10 +747,12 @@ try {
   } finally { process.env.QUILLGON_OFFLINE = '1'; modelServer.close(); }
   await page.getByRole('button', { name: 'Library', exact: true }).click();
   const shelf = page.getByRole('region', { name: 'Library', exact: true });
-  await shelf.getByLabel('Book', { exact: true }).selectOption(proj.book.book_id);
+  const glasshouse = shelf.getByRole('article', { name: 'The Glasshouse', exact: true });
+  await glasshouse.getByText(proj.idea.logline.trim(), { exact: true }).waitFor();
   await shelf.getByText('Manage series', { exact: true }).click();
   await shelf.getByLabel('New series title').fill('The crossing');
   await shelf.getByRole('button', { name: 'Create series' }).click();
+  await glasshouse.getByRole('button', { name: 'Manage The Glasshouse', exact: true }).click();
   await shelf.getByLabel('Series', { exact: true }).selectOption({ label: 'The crossing' });
   await shelf.getByRole('button', { name: 'Preview membership change' }).click();
   await shelf.getByRole('button', { name: 'Apply membership change' }).click();
@@ -771,8 +772,7 @@ try {
   await shelf.getByLabel('New fork title').fill('The independent volume');
   await shelf.getByRole('button', { name: 'Create fork' }).click();
   await shelf.getByText('Independent book created.', { exact: true }).waitFor();
-  const forkId = await shelf.getByLabel('Book', { exact: true }).inputValue();
-  if (forkId === proj.book.book_id) throw new Error('The new book must have an independent identity');
+  await shelf.getByRole('dialog', { name: 'Manage The independent volume', exact: true }).waitFor();
   await shelf.getByLabel('Series', { exact: true }).selectOption({ label: 'The crossing' });
   await shelf.getByLabel('Volume number').fill('2');
   await shelf.getByRole('button', { name: 'Preview membership change' }).click();
@@ -795,11 +795,14 @@ try {
   await shelf.getByRole('button', { name: 'Move book to Trash' }).click();
   await shelf.getByText('Book moved to Trash.', { exact: true }).waitFor();
   await shelf.getByRole('button', { name: 'Trash', exact: true }).click();
+  await shelf.getByRole('button', { name: 'Manage The independent volume', exact: true }).click();
   await shelf.getByRole('button', { name: 'Restore book' }).click();
   await shelf.getByText('Book restored.', { exact: true }).waitFor();
   await shelf.getByRole('button', { name: 'Bookshelf', exact: true }).click();
-  await shelf.getByLabel('Book', { exact: true }).selectOption(forkId);
-  await shelf.getByRole('button', { name: 'Open selected book' }).click();
+  const volumes = shelf.getByRole('region', { name: 'The crossing', exact: true }).getByRole('article');
+  if ((await volumes.count()) !== 2 || (await volumes.nth(0).getAttribute('aria-label')) !== 'The Glasshouse') throw new Error('The series shelf lost its volume order');
+  await volumes.nth(1).getByText('Volume 2', { exact: true }).waitFor();
+  await volumes.nth(1).getByRole('button', { name: 'Open The independent volume', exact: true }).click();
   await page.getByRole('heading', { name: 'The independent volume', exact: true }).waitFor();
   step('library: previewed series membership, forked the current book, restored its copy from Trash and opened it');
 } catch (e) {
