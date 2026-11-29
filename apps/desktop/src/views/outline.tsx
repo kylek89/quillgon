@@ -10,6 +10,7 @@ import { cx, firstName, plural } from '../lib/util';
 import { Avatar, Badge, Button, Chip, Empty, Kbd, SyncBadge } from '../components/ui';
 
 import { flatten, rebuild, type Row } from '../lib/outline';
+import { EncounterPanel } from './encounters';
 
 export function Outline() {
   const { project: p, go, toast, refresh, markSaved } = useApp();
@@ -25,6 +26,7 @@ export function Outline() {
   if (!p.structure.acts.length)
     return (
       <div className="page">
+        <EncounterPanel project={p} />
         <Empty icon={<ListTree />} title="No outline yet" actions={<Button variant="primary" icon={<Hammer />} onClick={() => go('build', 'structure')}>Choose a structure</Button>}>
           The outline appears once you pick an act and chapter structure. Start with your intent and plot points in Build.
         </Empty>
@@ -94,6 +96,7 @@ export function Outline() {
             </p>
           </div>
         </div>
+        <EncounterPanel project={p} />
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={rows.map((r) => r.key)} strategy={verticalListSortingStrategy}>
             {rows.map((r, i) => {

@@ -48,6 +48,7 @@ export class ModelSuite implements AgentSuite {
   plotPoints: AgentSuite['plotPoints'] = (i) => this.run(A.plannerPlotPoints, i);
   structures: AgentSuite['structures'] = (i) => this.run(A.plannerStructures, i);
   cards: AgentSuite['cards'] = (i) => this.run(A.plannerCards, i);
+  encounters: AgentSuite['encounters'] = (i) => this.run(A.plannerEncounters, i);
   write: AgentSuite['write'] = (i) => this.run(A.writer, i, i.card.id);
   voice: AgentSuite['voice'] = (i) => this.run(A.voice, i, i.scene);
   reviseLines: AgentSuite['reviseLines'] = (i) => this.run(A.reviseLines, i);

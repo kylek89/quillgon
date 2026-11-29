@@ -28,6 +28,18 @@ export const writer = defineAgent({
         ...c.beats.map((b, n) => `${n + 1}. ${b}`),
       ].join('\n'),
     );
+    if (c.encounter && i.encounter_settings?.enabled) {
+      parts.push([
+        '## Adult encounter direction',
+        'Write the encounter with the chosen participants and their mutual consent.',
+        'Dramatic change: ' + c.encounter.purpose,
+        'Turning point: ' + (c.encounter.turn || c.outcome),
+        ...c.encounter.goals.map((g) => g.character + ' wants: ' + g.goal),
+        'Author’s reason: ' + c.encounter.reason,
+        'Level of detail: ' + i.encounter_settings.explicitness,
+        'Author boundaries: ' + i.encounter_settings.boundaries,
+      ].join('\n'));
+    }
     if (i.facts.length) parts.push(`## Facts in play\n${i.facts.map((f) => `- \`${f.id}\`: ${f.statement}`).join('\n')}`);
     parts.push(
       `## Where everyone stands as the scene opens\n${i.states

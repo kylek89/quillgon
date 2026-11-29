@@ -12,6 +12,8 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 ## B. Authoring and the erotic scene planner
 
 - [ ] QG-EP-027. Enable the planner per adult novel. Mark existing cards, count rolling chapter coverage, expose unplaced cards, compare encounter options, save the chosen reason, and pass purpose and boundaries to the writer. Exercise repeated chapter names and out-of-order planning. Verify the approved coverage view with batch C. Include participant goals and a post-draft review of the intended relationship change.
+  - [x] Working-outline planning and coverage, participant goals, writer integration, and revision-aware draft comparison.
+  - [ ] Reopen the immutable approved passage and compare its coverage with the current outline.
 
 ## C. Library, editions, and recovery
 
@@ -54,5 +56,7 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 ## Batch verification log
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
+
+- Batch B, working-outline planner. Two Docker integration cases exercised repeated headings, an empty chapter across an act boundary, an unplaced card, a stale comparison, writer prompts, draft review after a prose change, and per-book opt-in. Type checking passed. Chromium enabled the planner, adopted the second alternative into chapter two, reloaded the book, recovered the rationale and removed the designation.
 
 - Batch A, Docker on Windows. The studio served HTTP on loopback port 4317. Its 12-scene sample reopened at the same Git revision after replacing the container. The Linux test service passed 288 offline tests with one live test skipped, both type checks, and the 96-scene scale check (largest prompt 5,969 estimated tokens). Two Chromium runs completed the ripple workflow and an eight-scene novel through reader review. The second deliberately held the card-pick request and checked that the defaults action was disabled. The first lint run reported 23 hook warnings. Native Windows acceptance remains open.

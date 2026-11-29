@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   Act,
   CastSketch,
+  EncounterSettings,
   CharacterBio,
   CharacterVoice,
   Fact,
@@ -145,6 +146,31 @@ export const CardsOutput = z.object({
 });
 export type CardsOutput = z.infer<typeof CardsOutput>;
 
+export const EncounterInput = z.object({
+  chapter: z.object({ id: Id, title: z.string(), summary: z.string() }),
+  existing_scenes: z.array(z.object({ title: z.string(), outcome: z.string() })),
+  previous: z.string(),
+  participants: z.array(z.object({ id: Id, name: z.string(), goal: z.string() })).min(1).max(12),
+  direction: z.string().max(2000),
+  settings: EncounterSettings,
+});
+export type EncounterInput = z.infer<typeof EncounterInput>;
+export const EncounterOption = z.object({
+  title: z.string().trim().min(1).max(160),
+  goal: z.string().trim().min(1).max(600),
+  turn: z.string().trim().min(1).max(600),
+  outcome: z.string().trim().min(1).max(600),
+  purpose: z.string().trim().min(1).max(1000),
+  beats: z.array(z.string().trim().min(1).max(400)).min(2).max(4),
+  tradeoff: z.string().trim().min(1).max(600),
+});
+export const EncounterOptions = z.object({
+  alternatives: z.array(EncounterOption).length(2),
+  recommended: z.number().int().min(0).max(1),
+  recommendation: z.string().trim().min(1).max(600),
+});
+export type EncounterOptions = z.infer<typeof EncounterOptions>;
+
 // ------------------------------------------------------------------ writer
 
 export const WriterInput = z.object({
@@ -155,6 +181,7 @@ export const WriterInput = z.object({
   /** The book before this scene, compressed (chapter summaries, earlier outcomes). */
   story_so_far: z.string().default(''),
   recent_cards: z.array(SceneCard),
+  encounter_settings: EncounterSettings.optional(),
   states: z.array(z.object({ character: Id, name: z.string(), snapshot: StateSnapshot.nullable() })),
   voices: z.array(z.object({ character: Id, name: z.string(), voice: CharacterVoice })),
   threads: z.array(Thread),
@@ -831,6 +858,7 @@ export interface AgentSuite {
   plotPoints(input: PlotPointsInput): Promise<PlotPointsOutput>;
   structures(input: StructureInput): Promise<StructureOutput>;
   cards(input: CardsInput): Promise<CardsOutput>;
+  encounters(input: EncounterInput): Promise<EncounterOptions>;
   write(input: WriterInput): Promise<WriterOutput>;
   voice(input: VoiceInput): Promise<VoiceOutput>;
   reviseLines(input: ReviseLinesInput): Promise<ProseOutput>;
@@ -872,6 +900,7 @@ export const Contracts = {
     plotPoints: { input: PlotPointsInput, output: PlotPointsOutput },
     structures: { input: StructureInput, output: StructureOutput },
     cards: { input: CardsInput, output: CardsOutput },
+    encounters: { input: EncounterInput, output: EncounterOptions },
   },
   writer: { input: WriterInput, output: WriterOutput },
   voice: { input: VoiceInput, output: VoiceOutput },

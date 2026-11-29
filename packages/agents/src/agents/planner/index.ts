@@ -1,5 +1,15 @@
 import { CardsInput, CardsOutput, PlotPointsInput, PlotPointsOutput, StructureInput, StructureOutput } from '@quillgon/core';
+import { EncounterInput, EncounterOptions } from '@quillgon/core';
 import { defineAgent, json } from '../define.js';
+
+export const plannerEncounters = defineAgent({
+  name: 'planner', task: 'encounters', input: EncounterInput, output: EncounterOptions,
+  render: (input) => [
+    'Plan two distinct consensual adult encounter scenes for this chapter. Stay within the author’s boundaries and level of detail. Use only the chosen participants. Respect each participant’s goal.',
+    'For each option give its dramatic purpose, the goal, turning point, outcome, two to four beats, and the editorial tradeoff. Recommend one and explain how it fits the chapter.',
+    json('Chapter and author direction', input),
+  ].join('\n\n'),
+});
 
 export const plannerPlotPoints = defineAgent({
   name: 'planner',

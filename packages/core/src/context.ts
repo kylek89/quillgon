@@ -41,6 +41,8 @@ export function writerContext(p: Project, sceneId: string, index: ProjectIndex |
     intent: p.intent,
     book: { title: p.book.title, pov_mode: p.book.pov_mode, tense: p.book.tense },
     card,
+    ...(card.encounter && p.book.kind === 'novel' && p.book.encounter_planner?.enabled
+      ? { encounter_settings: p.book.encounter_planner } : {}),
     previous_prose: prev?.prose?.body ?? null,
     story_so_far: storySoFar(p, sceneId),
     recent_cards: recent,

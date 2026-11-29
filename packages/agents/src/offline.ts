@@ -350,6 +350,24 @@ export class OfflineSuite implements AgentSuite {
     };
   }
 
+  async encounters(input: Parameters<AgentSuite['encounters']>[0]) {
+    const lead = input.participants[0];
+    const aim = lead.goal || input.direction || 'build trust';
+    return {
+      alternatives: [
+        { title: 'A confidence exchanged', goal: aim, turn: lead.name + ' names something previously withheld.',
+          outcome: 'A private truth becomes a shared responsibility.', purpose: 'Test whether trust can survive a disclosure.',
+          beats: ['Establish what each person wants.', 'Agree on a boundary.', 'Share the truth and choose what happens next.'],
+          tradeoff: 'Brings a secret into the open earlier.' },
+        { title: 'A promise deferred', goal: aim, turn: lead.name + ' asks for time before making a promise.',
+          outcome: 'The relationship continues on newly agreed terms.', purpose: 'Give the relationship a limit that changes a later decision.',
+          beats: ['Bring the competing expectations into focus.', 'Choose a limit together.', 'Name what remains unresolved.'],
+          tradeoff: 'Preserves uncertainty for a later chapter.' },
+      ],
+      recommended: 0, recommendation: 'The disclosure gives the next scene a concrete consequence.',
+    };
+  }
+
   async write(input: Parameters<AgentSuite['write']>[0]) {
     const c = input.card;
     const nameOfId = (id: string) => input.voices.find((v) => v.character === id)?.name.split(' ')[0] ?? id;
@@ -688,7 +706,7 @@ export class ScriptedSuite extends OfflineSuite {
   constructor(overrides: Partial<AgentSuite> = {}) {
     super();
     const self = this as unknown as Record<string, (i: unknown) => Promise<unknown>>;
-    for (const m of ['interview', 'plotPoints', 'structures', 'cards', 'write', 'voice', 'reviseLines', 'humanise', 'extract', 'reviseCard', 'reviseProse', 'read', 'continuity', 'judge', 'critique', 'sampleTurns', 'diverge', 'expand', 'talk', 'scribe', 'ghostPlan', 'ghostTurn', 'ghostWrap', 'ghostShape', 'ghostDraft', 'ghostRevise', 'interviewee'] as const) {
+    for (const m of ['interview', 'plotPoints', 'structures', 'cards', 'encounters', 'write', 'voice', 'reviseLines', 'humanise', 'extract', 'reviseCard', 'reviseProse', 'read', 'continuity', 'judge', 'critique', 'sampleTurns', 'diverge', 'expand', 'talk', 'scribe', 'ghostPlan', 'ghostTurn', 'ghostWrap', 'ghostShape', 'ghostDraft', 'ghostRevise', 'interviewee'] as const) {
       const base = (overrides[m] as ((i: unknown) => Promise<unknown>) | undefined) ?? self[m].bind(this);
       self[m] = (i: unknown) => {
         this.calls.push({ method: m, input: i });

@@ -176,6 +176,34 @@ try {
   if (proj.totals.bySync.in_sync !== proj.totals.scenes) throw new Error('not every scene is in sync');
   step(`prose written (${proj.totals.scenes} scenes, all in sync) and the reader report rendered`);
   await page.screenshot({ path: path.join(process.env.QUILLGON_BOOK_HOME, 'e2e-final.png') });
+
+  await page.goto(base + '/#/outline');
+  await page.getByRole('button', { name: 'Erotic scene planner' }).click();
+  await page.getByLabel('Enable for this adult novel').check();
+  await page.getByLabel('Level of detail').fill('Fade to black');
+  await page.getByLabel('Author boundaries').fill('End at the doorway.');
+  await page.getByRole('button', { name: 'Save planner settings' }).click();
+  const chapterOptions = page.getByLabel('Chapter', { exact: true });
+  await chapterOptions.selectOption({ index: 1 });
+  const participant = proj.characters[0].bio.name;
+  const planning = page.getByRole('group', { name: 'Plan an encounter', exact: true });
+  await planning.getByLabel(participant, { exact: true }).check();
+  await planning.getByLabel(participant + '’s goal').fill('Negotiate a promise.');
+  await planning.getByRole('button', { name: 'Compare two encounters' }).click();
+  await planning.getByRole('radio', { name: 'A promise deferred' }).check();
+  await planning.getByLabel('Why this encounter?').fill('Leave the question open.');
+  await planning.getByRole('button', { name: 'Add chosen scene' }).click();
+  await page.getByText('Encounter added to this chapter.', { exact: true }).waitFor();
+  await page.reload();
+  await page.getByRole('button', { name: 'Erotic scene planner' }).click();
+  const projectAfter = await api('/project');
+  const chosen = projectAfter.scenes.find((s: any) => s.card.encounter?.reason === 'Leave the question open.');
+  if (!chosen || chosen.chapter !== proj.structure.acts.flatMap((a: any) => a.chapters)[1].id) throw new Error('Encounter was not placed in the chosen chapter');
+  await page.getByLabel('Review an existing scene').selectOption(chosen.id);
+  if (await page.getByLabel('Reason for designation').inputValue() !== 'Leave the question open.') throw new Error('Encounter rationale was lost after reload');
+  await page.getByRole('button', { name: 'Remove designation' }).click();
+  await page.getByText('Scene plan saved.', { exact: true }).waitFor();
+  step('encounter planner: enabled, compared two options, adopted in chapter two and removed designation after reload');
 } catch (e) {
   await page.screenshot({ path: path.join(os.tmpdir(), 'e2e-failure.png') });
   if (errors.length) console.error('Page errors:\n' + errors.join('\n'));

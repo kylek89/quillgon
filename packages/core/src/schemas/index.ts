@@ -145,7 +145,24 @@ export const LifeSettings = z.object({
 export type LifeSettings = z.infer<typeof LifeSettings>;
 export const DEFAULT_LIFE: LifeSettings = { subject: 'self', narrator: null, born: '', audience: 'family', pen: 'ghostwriter', shape: null, voice_sample: null, session_minutes: 30, push: 'thorough' };
 
+export const EncounterSettings = z.object({
+  enabled: z.boolean(),
+  interval: z.number().int().min(1).max(50).default(2),
+  explicitness: z.string().max(400).default(''),
+  boundaries: z.string().max(2000).default(''),
+});
+export type EncounterSettings = z.infer<typeof EncounterSettings>;
+
+export const EncounterPlan = z.object({
+  turn: z.string().max(600).optional(),
+  purpose: z.string().trim().min(1).max(2000),
+  goals: z.array(z.object({ character: Id, goal: z.string().trim().min(1).max(500) })).max(12),
+  reason: z.string().max(2000),
+});
+export type EncounterPlan = z.infer<typeof EncounterPlan>;
+
 export const Book = z.object({
+  encounter_planner: EncounterSettings.optional(),
   title: z.string().min(1),
   kind: BookKind.default('novel'),
   genre: z.string().default(''),
@@ -365,6 +382,7 @@ export const Mention = z.object({ character: Id, fact: Id });
 export type Mention = z.infer<typeof Mention>;
 
 export const SceneCard = z.object({
+  encounter: EncounterPlan.optional(),
   id: Id,
   title: z.string().default(''),
   pov: Id,
@@ -422,6 +440,7 @@ export type Obligation = z.infer<typeof Obligation>;
 // ---------------------------------------------------------------- scenes/<id>/prose.md (frontmatter)
 
 export const ProseMeta = z.object({
+  encounter_review: z.object({ basis: z.string(), observation: z.string() }).optional(),
   word_count: z.number().int().nonnegative().default(0),
   /** Hash of the card this prose was generated from (or last reconciled with). */
   generated_from: z.string().nullable().default(null),

@@ -33,11 +33,12 @@ import {
 } from '@quillgon/core';
 import { builtinPrompt, createSuite, loadPrompt } from '@quillgon/agents';
 import { projectSnapshot, sceneDetail } from './snapshot.js';
+import { registerEncounterRoutes } from './encounters.js';
 import { exportManuscript } from './export.js';
 import { coverAvailability, coverImage, CoverOptions, generateCover, listCovers } from './covers.js';
 import { DictateRequest, dictate, voiceStatus } from './dictation.js';
 
-type Handler = (ctx: Ctx) => Promise<unknown> | unknown;
+export type Handler = (ctx: Ctx) => Promise<unknown> | unknown;
 interface Ctx {
   params: Record<string, string>;
   query: URLSearchParams;
@@ -354,6 +355,7 @@ export class NovelServer {
 
   private register() {
     const r = this.route.bind(this);
+    registerEncounterRoutes(r);
 
     // --- app & projects
     r('GET', '/api/health', ({ server }) => ({ ok: true, open: server.engine?.store.dir ?? null, recent: recent() }), true);
