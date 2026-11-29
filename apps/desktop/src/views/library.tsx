@@ -4,6 +4,7 @@ import { Button, Field } from '../components/ui';
 import { get, post } from '../lib/api';
 import { useApp } from '../lib/app';
 import { BackupPanel, RestoreArchive } from './backups';
+import { SeriesCanon } from './series-canon';
 
 export function LibraryPanel() {
   const { refresh, go } = useApp();
@@ -72,6 +73,7 @@ export function LibraryPanel() {
       </section>}
     </fieldset>}
     {!trash && book && !book.missing && <BackupPanel key={book.id + membership} book={book.id} series={book.series} />}
+    {!trash && book?.series && !book.missing && <SeriesCanon key={book.id + membership + slot} book={book.id} />}
     <RestoreArchive restored={load} />
     <details><summary>Manage series</summary><div className="stack">
       <Field label="New series title"><input className="input" value={seriesTitle} onChange={e => setSeriesTitle(e.target.value)} /></Field>

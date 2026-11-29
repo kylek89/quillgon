@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { GraphStore } from './store.js';
 import { fromYaml, hashValue } from './util.js';
 import { Book } from './schemas/index.js';
+import { saveSeriesPosition } from './series-canon.js';
 import { ArchiveConflict, resumeArchives, type PortableManifest } from './portable.js';
 
 interface ShelfBook {
@@ -43,6 +44,13 @@ export class BookLibrary {
   }
 
   close() { this.db.close(); }
+  private syncPositions(only?: string) {
+    const books = this.books();
+    for (const b of books) if ((!only || b.id === only) && exists(b.dir)) {
+      const earlier = b.series && !b.trashed ? books.filter(a => a.series === b.series && !a.trashed && a.position < b.position).sort((a,c) => a.position-c.position).map(a => a.id) : [];
+      saveSeriesPosition(b.dir,b.id,b.trashed ? null : b.series,earlier);
+    }
+  }
   private event(action: string, subject: string) {
     this.db.prepare('INSERT INTO events(at, action, subject) VALUES (?, ?, ?)').run(new Date().toISOString(), action, subject);
   }
@@ -85,6 +93,7 @@ export class BookLibrary {
       for (const e of manifest.history) if (subjects.has(e.subject)) record.run(e.at, e.action, e.subject);
       this.event('Restored archive', series?.id ?? manifest.books[0].id);
     }).immediate();
+    this.syncPositions();
   }
   view() {
     return {
@@ -116,6 +125,7 @@ export class BookLibrary {
         this.event('Registered book', id);
       }
     }).immediate();
+    this.syncPositions(id);
     return id;
   }
 
@@ -149,6 +159,7 @@ export class BookLibrary {
       this.db.prepare('UPDATE books SET trashed = ? WHERE id = ?').run(Number(trashed), id);
       this.event(trashed ? 'Moved book to Trash' : 'Restored book', id);
     }).immediate();
+    this.syncPositions();
   }
 
   move(id: string, direction: -1 | 1) {
@@ -206,6 +217,7 @@ export class BookLibrary {
       for (const stack of checked.volumes) stack.after.forEach((id, i) => update.run(stack.id, i, id));
       this.event('Changed series membership', change.book);
     }).immediate();
+    this.syncPositions();
   }
 
   async fork(id: string, title: string) {

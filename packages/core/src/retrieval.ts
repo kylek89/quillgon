@@ -19,6 +19,7 @@ import { canonical,sha } from './util.js';
 import type { GraphStore } from './store.js';
 import type { WriterInput } from './agents/contracts.js';
 import { touchesOffLimits } from './life.js';
+import { eligibleSeries } from './series-canon.js';
 
 const key = z.object({ kind: SourceKind,key: z.string().max(240) });
 export const RetrievalPolicy = z.object({ perspective: z.enum(['author','reader','pov']),edition: z.enum(['working','approved']),
@@ -76,6 +77,11 @@ function candidates(store: GraphStore, policy: RetrievalPolicy): Candidate[] {
     projected('character',c.id,c.bio.name,fields.map(f => f.label + ' · ' + traits[f.key]).join('\n'),'Entering profile' + (scoped ? ' with viewpoint privacy applied' : ''),cast.has(c.id));
   }
   if (bound) return data;
+  if (allowed.has('series')) for (const e of eligibleSeries(store,at,policy.perspective)) {
+    const s = savedSource(store.dir,e.citation);
+    include({kind:'series',key:e.id,title:e.title,body:s.passage,boundary:'Permitted earlier volume, approved source cutoff and local disclosure',linked:cast.has(e.local.id),
+      capture:(start,end) => ({...e.citation,start,end})});
+  }
   const allowedScenes = new Set(data.filter(v => v.kind === 'scene' || v.kind === 'approved').map(v => v.key));
   for (const c of claimView(p,at,'entering',policy.perspective === 'pov' ? 'character' : policy.perspective,card?.pov).rows) {
     if (scoped && (!allowedScenes.has(c.evidence.scene) || c.kind === 'belief' && policy.perspective === 'reader')) continue;

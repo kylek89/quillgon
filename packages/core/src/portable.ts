@@ -241,21 +241,66 @@ export function checkSavedRevisions(dir: string) {
   });
 }
 
-export function repairRevision(library: BookLibrary, book: string, point: string, revision: string) {
-  const rel = 'edition/revisions/' + objectId.parse(revision) + '.json';
+const repairKind = z.enum(['approved','source','original']);
+type RepairKind = z.infer<typeof repairKind>;
+function repairPath(revision: string, kind: RepairKind) {
+  const id = objectId.parse(revision);
+  switch (repairKind.parse(kind)) {
+    case 'approved': return 'edition/revisions/' + id + '.json';
+    case 'source': return 'sources/revisions/' + id + '.json';
+    case 'original': return 'sources/objects/' + id;
+  }
+}
+function evidenceDigest(bytes: Buffer, kind: RepairKind) {
+  return digest(kind === 'original' ? bytes : canonical(JSON.parse(bytes.toString('utf8'))));
+}
+export function checkSavedSources(dir: string) {
+  const refs = new Map<string,{ revision: string;kind: RepairKind;scene: string }>();
+  const add = (kind: RepairKind, revision: string, label: string) => {
+    if (objectId.safeParse(revision).success) refs.set(kind + revision,{ kind,revision,scene:label });
+  };
+  for (const [folder,kind] of [['sources/revisions','source'],['sources/objects','original']] as const) {
+    const base = path.join(dir,folder);
+    for (const name of fs.existsSync(base) ? fs.readdirSync(base) : []) add(kind,name.replace(/\.json$/,''),kind === 'source' ? 'Saved text' : 'Original source');
+  }
+  function visit(value: unknown) {
+    if (!value || typeof value !== 'object') return;
+    const obj = value as Record<string,unknown>;
+    if (obj.storage === 'source' && typeof obj.revision === 'string') add('source',obj.revision,'Saved text · ' + String(obj.key));
+    if (typeof obj.object === 'string' && typeof obj.filename === 'string' && obj.citation) add('original',obj.object,obj.filename);
+    for (const child of Object.values(obj)) visit(child);
+  }
+  function scan(folder: string) {
+    if (!fs.existsSync(folder)) return;
+    for (const e of fs.readdirSync(folder,{withFileTypes:true})) {
+      const f = path.join(folder,e.name);
+      if (e.isDirectory() && !['objects','revisions','drafts','calls'].includes(e.name)) scan(f);
+      else if (e.isFile() && e.name.endsWith('.json')) {
+        let record: unknown;
+        try { record = JSON.parse(fs.readFileSync(f,'utf8')); } catch { continue; }
+        visit(record);
+      }
+    }
+  }
+  for (const folder of ['sources','canon','operations','runs','series','reports']) scan(path.join(dir,folder));
+  return [...refs.values()].filter(r => {
+    try { return evidenceDigest(fs.readFileSync(path.join(dir,repairPath(r.revision,r.kind))),r.kind) !== r.revision; }
+    catch { return true; }
+  });
+}
+export function repairRevision(library: BookLibrary, book: string, point: string, revision: string, kind: RepairKind = 'approved') {
+  const rel = repairPath(revision,kind);
   const archive = verifyArchive(pointBytes(library.home, point));
   const archivedBook = archive.manifest.books.find(b => b.id === book);
   const hash = archivedBook?.files[rel];
   if (!hash) throw new Error('This restore point does not contain that revision of this book.');
   const dir = library.book(book).dir;
-  if (!checkSavedRevisions(dir).some(p => p.revision === revision) && fs.existsSync(path.join(dir, rel))) return;
   const body = Buffer.from(archive.objects[hash], 'base64');
-  const receipt = JSON.parse(body.toString('utf8'));
-  if (digest(canonical(receipt)) !== revision) throw new Error('The backup contains a damaged copy of the revision.');
+  if (evidenceDigest(body,kind) !== revision) throw new Error('The backup contains a damaged copy of the revision.');
   const target = path.join(dir, rel);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const temporary = target + '.repair-' + randomUUID();
   try { fs.writeFileSync(temporary, body, { flag: 'wx' }); fs.renameSync(temporary, target); }
   finally { fs.rmSync(temporary, { force: true }); }
-  readApprovedRevision(dir, revision);
+  if (kind === 'approved') readApprovedRevision(dir, revision);
 }

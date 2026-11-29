@@ -31,7 +31,7 @@ The [adoption review](epilogue-adoption-review.md) defines the full acceptance c
 - [x] QG-EP-008. Add book-wide Director Chat with persistent drafts, attachments, exact targeting, and schema-validated actions. Reopen and blend older planning choices.
 - [ ] QG-EP-009. Cite file revisions and exact spans throughout chat, reports, and call details. Reopen the assessed text after edits or moves.
 - [x] QG-EP-010. Review and atomically apply independent groups, reject stale bases, preserve concurrent author edits, and recover interrupted writes.
-- [ ] QG-EP-011. Search passages, aliases, settings, commands, reports and history. Restore filters, focus, chart point, and composer on Back.
+- [x] QG-EP-011. Search passages, aliases, settings, commands, reports and history. Restore filters, focus, chart point, and composer on Back.
 - [x] QG-EP-012. Import and retain original sources, extract searchable text, link subjects, and manage temporary chat pins independently of book attachments.
 - [x] QG-EP-013. Accept an exact scene with its entering state, viewpoint, position, and evidence. Keep exploratory scenes provisional until confirmed.
 - [x] QG-EP-014. Direct edits at the cursor, across long passages and multiple scenes. Enforce POV, cast, exact requested quantities, passage and scene limits, and flashback-aware handoffs.
@@ -75,6 +75,8 @@ The fork develops on `fork/implementation` and promotes verified commits to `sta
 GitHub confirmed `stable` as the fork's default branch. The six-commit integration at `f8f93e2` was promoted after [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46222193806) passed.
 
 Starting revision `15936c5`. Earlier test results in the adoption review describe the upstream baseline.
+
+- Book search and bounded retrieval passed 354 Docker tests, the 96-scene scale check, three authoring workflows, the keyboard and layout workflow, and [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46230063712). Exact scene titles retained direct keyboard navigation. A damaged local vector index rebuilt without changing a second book. A saved retrieval still reopened its original words after a retcon.
 
 - Custom world materials passed 351 offline tests, all three authoring browser workflows and [Windows and Linux CI](https://github.com/kylek89/quillgon/actions/runs/46229368360). The author defined a numeric guild membership field, linked a character, reopened an earlier count after a rename and accepted a separate sidebar proposal. The verified build reached stable.
 

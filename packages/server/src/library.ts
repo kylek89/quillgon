@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { BookLibrary,findInBook,SearchGroup } from '@quillgon/core';
+import { BookLibrary,findInBook,SearchGroup,seriesWorkspace,seriesSource,seriesPassage,editSeriesCanon,seriesRipples } from '@quillgon/core';
 import type { Handler, RegisterRoute } from './routes.js';
 
 export function withLibrary<T>(home: string, work: (library: BookLibrary) => T): T {
@@ -12,6 +12,11 @@ export function registerLibraryRoutes(route: RegisterRoute, home: () => string, 
   const handle = (method: string, url: string, fn: (library: BookLibrary, ctx: Parameters<Handler>[0]) => unknown) =>
     route(method, '/api/library' + url, ctx => withLibrary(home(), library => fn(library, ctx)), true);
   handle('GET', '', library => library.view());
+  handle('GET','/series/canon/:id',(library,{params}) => seriesWorkspace(library,params.id));
+  handle('PUT','/series/canon/:id',(library,{params,body}) => editSeriesCanon(library,params.id,body));
+  handle('GET','/series/canon/:id/ripples',(library,{params}) => seriesRipples(library,params.id));
+  handle('GET','/series/canon/:id/source/:volume',(library,{params,query}) => seriesSource(library,params.id,params.volume,query.get('edition') ?? undefined));
+  handle('GET','/series/canon/:id/source/:volume/:scene',(library,{params,query}) => seriesPassage(library,params.id,params.volume,query.get('edition') ?? '',params.scene));
   handle('POST', '/open', (library, { body, server }) => {
     server.assertIdle('open another book');
     server.open(library.book(body.id).dir);

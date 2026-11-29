@@ -21,6 +21,7 @@ export * from './run-trace.js';
 export * from './provider-profiles.js';
 export * from './library.js';
 export * from './portable.js';
+export * from './series-canon.js';
 export * from './character-fields.js';
 export * from './character-profiles.js';
 export * from './authorship.js';

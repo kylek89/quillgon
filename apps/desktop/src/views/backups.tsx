@@ -4,7 +4,7 @@ import { Button, Field } from '../components/ui';
 import { downloadBookFile, get, post, uploadArchive } from '../lib/api';
 
 type Diagnosis = { book: string; checked: string; scenes: number; characters: number; backups: number;
-  damaged: { revision: string; scene: string | null }[]; issues: { file: string; field: string; severity: string }[] };
+  damaged: { revision: string; kind?: string; scene: string | null }[]; issues: { file: string; field: string; severity: string }[] };
 
 export function BackupPanel({ book, series }: { book: string; series: string | null }) {
   const [kind, setKind] = useState('book'), [name, setName] = useState(''), [audio, setAudio] = useState(false);
@@ -40,7 +40,7 @@ export function BackupPanel({ book, series }: { book: string; series: string | n
     {report && <section className="card stack"><h3>Book integrity</h3><p>{report.scenes} scenes · {report.characters} characters · {report.damaged.length} damaged revisions</p>
       {report.issues.map((issue, i) => <p key={i}>{issue.severity} · {issue.file} · {issue.field}</p>)}
       {report.damaged.map(r => <div key={r.revision}><p>{r.scene ?? 'Historical passage'} · {r.revision.slice(0, 12)}</p>
-        <Button disabled={!chosen} onClick={() => act(async () => { await post('/library/archives/repair', { book, point: chosen, revision: r.revision }); await check(); setNotice('Saved passage repaired.'); })}>Repair from selected point</Button></div>)}
+        <Button disabled={!chosen} onClick={() => act(async () => { await post('/library/archives/repair', { book, point: chosen, revision: r.revision,kind:r.kind }); await check(); setNotice('Saved source repaired.'); })}>Repair from selected point</Button></div>)}
       <div><Button onClick={() => act(() => downloadBookFile('/library/integrity/' + book, 'quillgon-diagnostics.json'))}>Download diagnostics</Button></div>
     </section>}
     {error && <p role="alert">{error}</p>}<span role="status">{busy ? 'Working…' : notice}</span>

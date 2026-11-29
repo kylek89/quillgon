@@ -1,4 +1,4 @@
-import { BookLibrary, checkSavedRevisions, GraphStore, listRestorePoints, pointBytes, repairRevision, restoreArchive, saveRestorePoint } from '@quillgon/core';
+import { BookLibrary, checkSavedRevisions, checkSavedSources, GraphStore, listRestorePoints, pointBytes, repairRevision, restoreArchive, saveRestorePoint } from '@quillgon/core';
 import { z } from 'zod';
 import { Binary, type RegisterRoute } from './routes.js';
 import { withLibrary } from './library.js';
@@ -25,12 +25,12 @@ export function registerArchiveRoutes(route: RegisterRoute, home: () => string) 
     try {
       return { book: book.id, checked: new Date().toISOString(), scenes: store.project.scenes.size, characters: store.project.characters.size,
         issues: store.issues.map(i => ({ file: i.file, field: i.path, severity: i.severity })),
-        damaged: checkSavedRevisions(book.dir), backups: listRestorePoints(home(), book.id).length };
+        damaged: [...checkSavedRevisions(book.dir),...checkSavedSources(book.dir)], backups: listRestorePoints(home(), book.id).length };
     } finally { store.close(); }
   }), true);
   route('POST', '/api/library/archives/repair', ({ body, server }) => {
     server.assertIdle('repair a saved revision');
-    withLibrary(home(), lib => repairRevision(lib, body.book, body.point, body.revision));
+    withLibrary(home(), lib => repairRevision(lib, body.book, body.point, body.revision,body.kind));
   }, true);
 }
 
