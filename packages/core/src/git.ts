@@ -3,6 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { simpleGit, type SimpleGit } from 'simple-git';
 
+// A restored book can live several directories below its library. Enable long
+// paths for Git on Windows without changing the author's machine-wide settings.
+const bookGit = (baseDir: string) => simpleGit({ baseDir, config: process.platform === 'win32' ? ['core.longpaths=true'] : [] });
+
 /**
  * Refs arrive from the UI (branch names, hashes from history, compare targets). The rules
  * are git's own (git check-ref-format), plus the one that matters for safety: nothing that
@@ -60,7 +64,7 @@ export class Repo {
   private static pendingWrites = new Map<string, Promise<void>>();
   readonly git: SimpleGit;
   constructor(readonly dir: string) {
-    this.git = simpleGit({ baseDir: dir });
+    this.git = bookGit(dir);
   }
 
   // Each operation owns the index through staging, committing and any branch switch.
@@ -266,7 +270,7 @@ export class Repo {
     try {
       await this.git.raw(['worktree', 'add', '--detach', preview, head]);
       attached = true;
-      const scratch = simpleGit(preview);
+      const scratch = bookGit(preview);
       try {
         await scratch.raw(['revert', '--no-commit', ...(merge ? ['-m', '1'] : []), ...hashes]);
       } catch (error) {
